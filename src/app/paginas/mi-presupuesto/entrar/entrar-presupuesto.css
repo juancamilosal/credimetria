@@ -1,0 +1,92 @@
+.pagina {
+  padding-block: 32px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.previa {
+  align-self: flex-start;
+  white-space: normal;
+}
+
+.rejilla {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 40px;
+  align-items: start;
+}
+
+.presenta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+h1 {
+  font-size: clamp(28px, 4.4vw, 42px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.beneficios {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.beneficios li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 30px;
+  position: relative;
+}
+
+.beneficios li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--cm-ahorro-100)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23157a4a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
+}
+
+.caja {
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-bloque);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.registro {
+  margin: 0;
+  text-align: center;
+}
+
+@media (max-width: 820px) {
+  .rejilla {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .caja {
+    padding: 22px;
+  }
+}

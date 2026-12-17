@@ -1,0 +1,92 @@
+.pagina {
+  padding-block: 36px 56px;
+}
+
+.caja {
+  max-width: 640px;
+  margin-inline: auto;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-bloque);
+  padding: 28px;
+}
+
+form,
+.listo {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.listo {
+  align-items: flex-start;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+h1 {
+  font-size: clamp(26px, 4vw, 34px);
+  font-weight: 800;
+}
+
+p {
+  margin: 0;
+}
+
+.previa {
+  white-space: normal;
+}
+
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ancho {
+  grid-column: 1 / -1;
+}
+
+.autoriza {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+
+.autoriza input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--cm-marca-700);
+}
+
+.entrar {
+  text-align: center;
+}
+
+.sobre {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--cm-marca-100);
+  color: var(--cm-enlace);
+}
+
+@media (max-width: 600px) {
+  .caja {
+    padding: 22px;
+  }
+
+  .rejilla {
+    grid-template-columns: 1fr;
+  }
+}

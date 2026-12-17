@@ -1,0 +1,174 @@
+/**
+ * Cuentas del presupuesto personal (/mi-presupuesto): movimientos por día y
+ * lo que renta el dinero cada día con la tasa E.A. que pone la persona.
+ *
+ * El interés se calcula día por día sobre el saldo con que cierra el día
+ * (después de los movimientos) y se suma al saldo, como las cuentas que
+ * pagan intereses diarios: tasa diaria = (1 + E.A.)^(1/365) − 1.
+ */
+
+export type TipoMovimiento = 'ingreso' | 'retiro';
+
+export interface Movimiento {
+  id: string;
+  /** AAAA-MM-DD */
+  fecha: string;
+  tipo: TipoMovimiento;
+  concepto: string;
+  monto: number;
+}
+
+export interface DiaPresupuesto {
+  fecha: string;
+  movimientos: Movimiento[];
+  /** Interés que ganó el dinero ese día. */
+  rendimiento: number;
+  /** Saldo al cerrar el día, con el interés. */
+  saldo: number;
+}
+
+export interface ResumenMes {
+  anio: number;
+  /** 1 a 12 */
+  mes: number;
+  saldoInicial: number;
+  ingresos: number;
+  retiros: number;
+  rendimientos: number;
+  saldoFinal: number;
+  /** Los días del mes hasta hoy (o hasta fin de mes), del más reciente al más viejo. */
+  dias: DiaPresupuesto[];
+}
+
+const MS_DIA = 86_400_000;
+
+/** Tasa diaria equivalente a una E.A. en porcentaje (8,25 → 0,000217…). */
+export function tasaDiaria(tasaEA: number): number {
+  if (!(tasaEA > 0)) return 0;
+  return Math.pow(1 + tasaEA / 100, 1 / 365) - 1;
+}
+
+/** Hoy en Colombia (UTC−5) como AAAA-MM-DD. */
+export function hoyColombia(ahora: Date = new Date()): string {
+  return new Date(ahora.getTime() - 5 * 3600_000).toISOString().slice(0, 10);
+}
+
+const aMs = (fecha: string) => Date.parse(`${fecha}T00:00:00Z`);
+const aFecha = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Último día del mes (1 a 12) como AAAA-MM-DD. */
+export function finDeMes(anio: number, mes: number): string {
+  return aFecha(Date.UTC(anio, mes, 0));
+}
+
+const inicioDeMes = (anio: number, mes: number) =>
+  aFecha(Date.UTC(anio, mes - 1, 1));
+
+/**
+ * Resumen de un mes: saldo con que empieza (todo lo anterior más sus
+ * intereses), lo que entró, salió y rentó, y cada día hasta `hoy`.
+ */
+export function resumenMes(
+  movimientos: readonly Movimiento[],
+  tasaEA: number,
+  anio: number,
+  mes: number,
+  hoy: string = hoyColombia(),
+): ResumenMes {
+  const r = tasaDiaria(tasaEA);
+  const desde = inicioDeMes(anio, mes);
+  const hasta = [finDeMes(anio, mes), hoy].sort()[0];
+
+  const porDia = new Map<string, Movimiento[]>();
+  for (const m of movimientos) {
+    const lista = porDia.get(m.fecha) ?? [];
+    lista.push(m);
+    porDia.set(m.fecha, lista);
+  }
+  const fechas = [...porDia.keys()].sort();
+
+  const resumen: ResumenMes = {
+    anio,
+    mes,
+    saldoInicial: 0,
+    ingresos: 0,
+    retiros: 0,
+    rendimientos: 0,
+    saldoFinal: 0,
+    dias: [],
+  };
+  if (!fechas.length || fechas[0] > hasta) return resumen;
+
+  let saldo = 0;
+  const primero = Math.min(aMs(fechas[0]), aMs(desde));
+  for (let ms = primero; ms <= aMs(hasta); ms += MS_DIA) {
+    const fecha = aFecha(ms);
+    if (fecha === desde) resumen.saldoInicial = saldo;
+    const delDia = porDia.get(fecha) ?? [];
+    for (const m of delDia) saldo += m.tipo === 'ingreso' ? m.monto : -m.monto;
+    // Si el saldo queda en rojo, ese día no renta.
+    const rendimiento = saldo > 0 ? saldo * r : 0;
+    saldo += rendimiento;
+    if (fecha >= desde) {
+      for (const m of delDia) {
+        if (m.tipo === 'ingreso') resumen.ingresos += m.monto;
+        else resumen.retiros += m.monto;
+      }
+      resumen.rendimientos += rendimiento;
+      resumen.dias.push({
+        fecha,
+        movimientos: delDia,
+        rendimiento,
+        saldo,
+      });
+    }
+  }
+  resumen.saldoFinal = saldo;
+  resumen.dias.reverse();
+  return resumen;
+}
+
+/** Lo que rentaría hoy un saldo con la tasa dada. */
+export function rendimientoDelDia(saldo: number, tasaEA: number): number {
+  return saldo > 0 ? saldo * tasaDiaria(tasaEA) : 0;
+}
+
+export const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+/** Conceptos que se sugieren al escribir un movimiento. */
+export const CONCEPTOS_SUGERIDOS = {
+  ingreso: ['Salario', 'Prima', 'Honorarios', 'Venta', 'Regalo', 'Reembolso'],
+  retiro: [
+    'Arriendo',
+    'Mercado',
+    'Servicios públicos',
+    'Transporte',
+    'Cuota del crédito',
+    'Tarjeta de crédito',
+    'Salud',
+    'Educación',
+    'Celular e internet',
+    'Restaurante',
+    'Ahorro programado',
+  ],
+} satisfies Record<TipoMovimiento, string[]>;
+
+export const TIPOS_DOCUMENTO = [
+  { id: 'CC', texto: 'Cédula de ciudadanía' },
+  { id: 'CE', texto: 'Cédula de extranjería' },
+  { id: 'PPT', texto: 'Permiso por Protección Temporal (PPT)' },
+  { id: 'PA', texto: 'Pasaporte' },
+];

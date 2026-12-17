@@ -1,0 +1,163 @@
+<div class="wrap pagina">
+  <div class="caja">
+    @if (enviado(); as correo) {
+      <div class="listo" role="status">
+        <span class="sobre" aria-hidden="true">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="M3 7l9 6 9-6" />
+          </svg>
+        </span>
+        <h1>Revisa tu correo</h1>
+        <p>
+          Te enviamos un enlace a <strong>{{ correo }}</strong> para confirmar
+          tu cuenta. Ábrelo y listo: ya puedes entrar a tu presupuesto.
+        </p>
+        <p class="nota">
+          ¿No te llegó? Revisa en correo no deseado o promociones.
+        </p>
+        <p class="etq etq-aviso previa" role="note">
+          Vista previa: no se creó la cuenta ni se envió el correo.
+        </p>
+        <a class="btn btn-principal" routerLink="/mi-presupuesto/panel"
+          >Ver el presupuesto de ejemplo</a
+        >
+      </div>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="registrar()" novalidate>
+        <div class="intro">
+          <h1>Crea tu cuenta</h1>
+          <p class="muted">
+            Es gratis. Con tu cuenta organizas tu presupuesto por mes y año y
+            ves cuánto te renta tu dinero cada día.
+          </p>
+          <p class="etq etq-aviso previa" role="note">
+            Vista previa: todavía no se crean cuentas.
+          </p>
+        </div>
+
+        <div class="rejilla">
+          <div class="campo">
+            <label for="rgNombre">Nombre</label>
+            <input
+              id="rgNombre"
+              formControlName="nombre"
+              autocomplete="given-name"
+              [attr.aria-invalid]="invalido('nombre')"
+            />
+            @if (invalido("nombre")) {
+              <span class="error">Escribe tu nombre.</span>
+            }
+          </div>
+          <div class="campo">
+            <label for="rgApellido">Apellido</label>
+            <input
+              id="rgApellido"
+              formControlName="apellido"
+              autocomplete="family-name"
+              [attr.aria-invalid]="invalido('apellido')"
+            />
+            @if (invalido("apellido")) {
+              <span class="error">Escribe tu apellido.</span>
+            }
+          </div>
+          <div class="campo">
+            <label for="rgTipo">Tipo de documento</label>
+            <select id="rgTipo" formControlName="tipoDocumento">
+              @for (t of tipos; track t.id) {
+                <option [value]="t.id">{{ t.texto }}</option>
+              }
+            </select>
+          </div>
+          <div class="campo">
+            <label for="rgDocumento">Número de documento</label>
+            <input
+              id="rgDocumento"
+              formControlName="documento"
+              autocomplete="off"
+              [attr.aria-invalid]="invalido('documento')"
+            />
+            @if (invalido("documento")) {
+              <span class="error">Escribe el número, sin puntos.</span>
+            }
+          </div>
+          <div class="campo ancho">
+            <label for="rgCorreo">Correo</label>
+            <input
+              id="rgCorreo"
+              type="email"
+              formControlName="correo"
+              autocomplete="email"
+              placeholder="tu@correo.com"
+              [attr.aria-invalid]="invalido('correo')"
+            />
+            <span class="nota"
+              >Aquí te llega el enlace para confirmar la cuenta.</span
+            >
+            @if (invalido("correo")) {
+              <span class="error">Escribe un correo válido.</span>
+            }
+          </div>
+          <div class="campo">
+            <label for="rgClave">Contraseña</label>
+            <input
+              id="rgClave"
+              type="password"
+              formControlName="clave"
+              autocomplete="new-password"
+              [attr.aria-invalid]="invalido('clave')"
+            />
+            <span class="nota">Mínimo 8 caracteres.</span>
+            @if (invalido("clave")) {
+              <span class="error">Usa al menos 8 caracteres.</span>
+            }
+          </div>
+          <div class="campo">
+            <label for="rgRepetir">Repite la contraseña</label>
+            <input
+              id="rgRepetir"
+              type="password"
+              formControlName="repetir"
+              autocomplete="new-password"
+              [attr.aria-invalid]="invalido('repetir')"
+            />
+            @if (invalido("repetir")) {
+              <span class="error">Las contraseñas no son iguales.</span>
+            }
+          </div>
+        </div>
+
+        <label class="autoriza">
+          <input type="checkbox" formControlName="autoriza" />
+          <span>
+            Autorizo a Credimetría a tratar mis datos para crear y manejar mi
+            cuenta, según la
+            <a routerLink="/politica-de-datos" target="_blank"
+              >política de datos</a
+            >.
+          </span>
+        </label>
+        @if (invalido("autoriza")) {
+          <span class="error"
+            >Necesitamos tu autorización para crear la cuenta.</span
+          >
+        }
+
+        <button class="btn btn-principal" type="submit">Crear mi cuenta</button>
+
+        <p class="entrar">
+          ¿Ya tienes cuenta? <a routerLink="/mi-presupuesto">Entra</a>
+        </p>
+      </form>
+    }
+  </div>
+</div>

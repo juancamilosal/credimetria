@@ -1,0 +1,89 @@
+<div class="wrap pagina">
+  <p class="etq etq-aviso previa" role="note">
+    Vista previa: todavía no se crean cuentas. Entra con cualquier correo para
+    ver un presupuesto de ejemplo.
+  </p>
+
+  <div class="rejilla">
+    <section class="presenta" aria-labelledby="tituloPresupuesto">
+      <span class="etq etq-marca">Gratis</span>
+      <h1 id="tituloPresupuesto">
+        Organiza tu presupuesto y mira cuánto te renta tu plata
+      </h1>
+      <p class="muted">
+        Anota lo que entra y lo que sale, con su concepto, y míralo día por día,
+        mes por mes. Pon la tasa de tu cuenta de ahorros y te decimos cuánto
+        ganas cada día con el dinero que tienes.
+      </p>
+      <ul class="beneficios">
+        <li>
+          <strong>Tus movimientos por día</strong>
+          <span class="muted"
+            >Ingresos y retiros con su concepto, organizados por mes y
+            año.</span
+          >
+        </li>
+        <li>
+          <strong>Cuánto renta tu dinero</strong>
+          <span class="muted"
+            >Con la tasa E.A. de tu cuenta, el interés de cada día y del
+            mes.</span
+          >
+        </li>
+        <li>
+          <strong>Saldo al día</strong>
+          <span class="muted"
+            >Con cuánto empezaste el mes, cuánto entró, cuánto salió y cuánto te
+            queda.</span
+          >
+        </li>
+      </ul>
+    </section>
+
+    <form
+      class="caja"
+      [formGroup]="form"
+      (ngSubmit)="entrar()"
+      novalidate
+      aria-labelledby="tituloEntrarP"
+    >
+      <h2 id="tituloEntrarP">Entra a tu presupuesto</h2>
+
+      <div class="campo">
+        <label for="mpCorreo">Correo</label>
+        <input
+          id="mpCorreo"
+          type="email"
+          formControlName="correo"
+          autocomplete="username"
+          placeholder="tu@correo.com"
+          [attr.aria-invalid]="invalido('correo')"
+        />
+        @if (invalido("correo")) {
+          <span class="error">Escribe un correo válido.</span>
+        }
+      </div>
+
+      <div class="campo">
+        <label for="mpClave">Contraseña</label>
+        <input
+          id="mpClave"
+          type="password"
+          formControlName="clave"
+          autocomplete="current-password"
+          [attr.aria-invalid]="invalido('clave')"
+        />
+        @if (invalido("clave")) {
+          <span class="error">Escribe tu contraseña.</span>
+        }
+      </div>
+
+      <button class="btn btn-principal" type="submit">Entrar</button>
+
+      <p class="registro">
+        ¿No tienes cuenta?
+        <a routerLink="/mi-presupuesto/registro">Regístrate gratis</a>
+      </p>
+    </form>
+  </div>
+</div>

@@ -143,6 +143,39 @@ export const routes: Routes = [
         (m) => m.PoliticaDatos,
       ),
   },
+  // Mi presupuesto: vista previa con datos de ejemplo (17 dic 2026). No se
+  // indexa hasta que tenga cuentas de verdad.
+  {
+    path: 'mi-presupuesto',
+    title: 'Mi presupuesto · Credimetría',
+    data: {
+      noIndexar: true,
+      descripcion:
+        'Organiza tu presupuesto por mes y año, anota tus movimientos con su concepto y mira cuánto te renta tu dinero cada día.',
+    },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/entrar/entrar-presupuesto').then(
+        (m) => m.EntrarPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/registro',
+    title: 'Crea tu cuenta · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/registro/registro-presupuesto').then(
+        (m) => m.RegistroPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/panel',
+    title: 'Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/panel/panel-presupuesto').then(
+        (m) => m.PanelPresupuesto,
+      ),
+  },
   {
     path: 'admin/entrar',
     title: 'Administración · Credimetría',
