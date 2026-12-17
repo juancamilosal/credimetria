@@ -1,0 +1,219 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { Movimiento, TipoMovimiento } from '../utilidades/presupuesto';
+import { VERSION_POLITICA } from './prospectos.service';
+
+export interface CuentaPresupuesto {
+  nombre: string;
+  apellido: string;
+  correo: string;
+  tipoDocumento: string;
+  documento: string;
+  tasaEA: number;
+}
+
+export interface Recordatorio {
+  id: string;
+  titulo: string;
+  tipo: string;
+  monto: number | null;
+  frecuencia: string;
+  /** AAAA-MM-DD del primer pago. */
+  fechaInicio: string;
+  diasAntes: number;
+  avisarElDia: boolean;
+  activo: boolean;
+  notas: string | null;
+}
+
+export type RecordatorioNuevo = Omit<Recordatorio, 'id'>;
+
+export interface DatosRegistro {
+  nombre: string;
+  apellido: string;
+  tipoDocumento: string;
+  documento: string;
+  correo: string;
+  clave: string;
+  turnstileToken: string;
+}
+
+export const TEXTO_AUTORIZACION_PRESUPUESTO =
+  'Autorizo a Credimetría a tratar mis datos (nombre, documento, correo, movimientos y recordatorios) para crear y manejar mi cuenta de Mi presupuesto y enviarme por correo los recordatorios que cree, según la política de tratamiento de datos.';
+
+export const TIPOS_RECORDATORIO: { id: string; texto: string }[] = [
+  { id: 'credito', texto: 'Cuota de crédito' },
+  { id: 'tarjeta', texto: 'Tarjeta de crédito' },
+  { id: 'servicios', texto: 'Servicios públicos' },
+  { id: 'arriendo', texto: 'Arriendo o administración' },
+  { id: 'impuestos', texto: 'Impuestos' },
+  { id: 'seguro', texto: 'Seguro' },
+  { id: 'suscripcion', texto: 'Suscripción' },
+  { id: 'educacion', texto: 'Educación' },
+  { id: 'otro', texto: 'Otro pago' },
+];
+
+export const FRECUENCIAS: { id: string; texto: string }[] = [
+  { id: 'una_vez', texto: 'Una sola vez' },
+  { id: 'semanal', texto: 'Cada semana' },
+  { id: 'quincenal', texto: 'Cada 15 días' },
+  { id: 'mensual', texto: 'Cada mes' },
+  { id: 'bimestral', texto: 'Cada 2 meses' },
+  { id: 'trimestral', texto: 'Cada 3 meses' },
+  { id: 'semestral', texto: 'Cada 6 meses' },
+  { id: 'anual', texto: 'Cada año' },
+];
+
+/** El código de error que manda el servidor ("datos", "pendiente"…). */
+export function codigoError(e: unknown): string {
+  if (e instanceof HttpErrorResponse) {
+    if (e.status === 0) return 'red';
+    if (e.status === 429) return 'limite';
+    if (e.status === 503) return 'servidor';
+    return typeof e.error?.error === 'string'
+      ? e.error.error
+      : `http-${e.status}`;
+  }
+  return 'desconocido';
+}
+
+/**
+ * Mi presupuesto: habla con /api/presupuesto/* (la sesión va en una cookie
+ * HttpOnly que pone el servidor). Guarda la cuenta abierta en `cuenta`.
+ */
+@Injectable({ providedIn: 'root' })
+export class PresupuestoService {
+  private readonly http = inject(HttpClient);
+  private readonly api = '/api/presupuesto';
+  readonly cuenta = signal<CuentaPresupuesto | null>(null);
+
+  private post<T>(ruta: string, cuerpo: unknown = {}): Promise<T> {
+    return firstValueFrom(this.http.post<T>(this.api + ruta, cuerpo));
+  }
+
+  async registrar(d: DatosRegistro): Promise<{ reenviado?: boolean }> {
+    return this.post('/registro', {
+      ...d,
+      autorizacion: {
+        texto: TEXTO_AUTORIZACION_PRESUPUESTO,
+        versionPolitica: VERSION_POLITICA,
+      },
+    });
+  }
+
+  async confirmar(token: string): Promise<void> {
+    const r = await this.post<{ cuenta: CuentaPresupuesto }>('/confirmar', {
+      token,
+    });
+    this.cuenta.set(r.cuenta);
+  }
+
+  reenviar(correo: string): Promise<unknown> {
+    return this.post('/reenviar', { correo });
+  }
+
+  async entrar(correo: string, clave: string): Promise<void> {
+    const r = await this.post<{ cuenta: CuentaPresupuesto }>('/entrar', {
+      correo,
+      clave,
+    });
+    this.cuenta.set(r.cuenta);
+  }
+
+  async salir(): Promise<void> {
+    await this.post('/salir').catch(() => null);
+    this.cuenta.set(null);
+  }
+
+  olvide(correo: string, turnstileToken: string): Promise<unknown> {
+    return this.post('/olvide', { correo, turnstileToken });
+  }
+
+  restablecer(token: string, clave: string): Promise<unknown> {
+    return this.post('/restablecer', { token, clave });
+  }
+
+  /** La cuenta abierta, o null si no hay sesión. */
+  async yo(): Promise<CuentaPresupuesto | null> {
+    try {
+      const r = await firstValueFrom(
+        this.http.get<{ cuenta: CuentaPresupuesto }>(`${this.api}/yo`),
+      );
+      this.cuenta.set(r.cuenta);
+      return r.cuenta;
+    } catch (e) {
+      if (e instanceof HttpErrorResponse && e.status === 401) {
+        this.cuenta.set(null);
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  async cambiarTasa(tasaEA: number): Promise<void> {
+    await firstValueFrom(this.http.patch(`${this.api}/yo`, { tasaEA }));
+    this.cuenta.update((c) => (c ? { ...c, tasaEA } : c));
+  }
+
+  async borrarCuenta(clave: string): Promise<void> {
+    await this.post('/borrar-cuenta', { clave });
+    this.cuenta.set(null);
+  }
+
+  async movimientos(): Promise<Movimiento[]> {
+    const r = await firstValueFrom(
+      this.http.get<{ movimientos: Movimiento[] }>(`${this.api}/movimientos`),
+    );
+    return r.movimientos;
+  }
+
+  async crearMovimiento(m: {
+    fecha: string;
+    tipo: TipoMovimiento;
+    concepto: string;
+    monto: number;
+  }): Promise<Movimiento> {
+    const r = await this.post<{ movimiento: Movimiento }>('/movimientos', m);
+    return r.movimiento;
+  }
+
+  async borrarMovimiento(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`${this.api}/movimientos/${encodeURIComponent(id)}`),
+    );
+  }
+
+  async recordatorios(): Promise<Recordatorio[]> {
+    const r = await firstValueFrom(
+      this.http.get<{ recordatorios: Recordatorio[] }>(
+        `${this.api}/recordatorios`,
+      ),
+    );
+    return r.recordatorios;
+  }
+
+  async guardarRecordatorio(
+    datos: RecordatorioNuevo,
+    id?: string,
+  ): Promise<Recordatorio> {
+    const r = await firstValueFrom(
+      id
+        ? this.http.patch<{ recordatorio: Recordatorio }>(
+            `${this.api}/recordatorios/${encodeURIComponent(id)}`,
+            datos,
+          )
+        : this.http.post<{ recordatorio: Recordatorio }>(
+            `${this.api}/recordatorios`,
+            datos,
+          ),
+    );
+    return r.recordatorio;
+  }
+
+  async borrarRecordatorio(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`${this.api}/recordatorios/${encodeURIComponent(id)}`),
+    );
+  }
+}

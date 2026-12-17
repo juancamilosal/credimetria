@@ -79,6 +79,7 @@ export class CabeceraAdmin {
     { ruta: '/admin/asesores', texto: 'Asesores' },
     { ruta: '/admin/solicitudes-aliados', texto: 'Solicitudes de aliados' },
     { ruta: '/admin/reportes', texto: 'Reportes' },
+    { ruta: '/admin/usuarios', texto: 'Usuarios' },
   ];
 
   protected async salir(): Promise<void> {

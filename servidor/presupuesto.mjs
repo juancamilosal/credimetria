@@ -1,0 +1,1179 @@
+// Mi presupuesto: cuentas de personas, sus movimientos y sus recordatorios
+// de pago, en Directus (colecciones `usuarios_presupuesto`,
+// `movimientos_presupuesto` y `recordatorios_presupuesto`; ver
+// servidor/scripts/crear-presupuesto.mjs).
+//
+// El navegador nunca ve Directus: todo pasa por /api/presupuesto/* con una
+// cookie de sesión firmada (HttpOnly). Las contraseñas se guardan con scrypt
+// y los enlaces de confirmar y restablecer solo como huella SHA-256.
+//
+// Variables: PRESUPUESTO_TOKEN (token del usuario "Servidor presupuesto" de
+// Directus, que solo puede tocar esas 3 colecciones), SESION_SECRETO (para
+// firmar la cookie; mínimo 32 caracteres), las de correo (ver
+// prospectos.mjs), TURNSTILE_SECRET_KEY y SITIO_URL. Sin PRESUPUESTO_TOKEN o
+// SESION_SECRETO las rutas responden 503 y no se revisan recordatorios.
+
+import express from "express";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+} from "node:crypto";
+import { promisify } from "node:util";
+import {
+  CID_LOGO,
+  logoCorreo,
+  mandarCorreo,
+  verificarTurnstile,
+} from "./prospectos.mjs";
+
+const scryptAsync = promisify(scrypt);
+const DIRECTUS = process.env.DIRECTUS_URL ?? "https://api.credimetria.com";
+const SITIO = (process.env.SITIO_URL ?? "https://credimetria.com").replace(
+  /\/$/,
+  "",
+);
+
+export const COOKIE = "cm_presupuesto";
+const DURACION_SESION_MS = 30 * 24 * 3600_000;
+const VIGENCIA_ENLACE_MS = 48 * 3600_000;
+const VIGENCIA_RESTABLECER_MS = 2 * 3600_000;
+
+export const TIPOS_DOCUMENTO = ["CC", "CE", "PPT", "PA"];
+export const TIPOS_RECORDATORIO = {
+  credito: "Cuota de crédito",
+  tarjeta: "Tarjeta de crédito",
+  servicios: "Servicios públicos",
+  arriendo: "Arriendo o administración",
+  impuestos: "Impuestos",
+  seguro: "Seguro",
+  suscripcion: "Suscripción",
+  educacion: "Educación",
+  otro: "Otro pago",
+};
+export const FRECUENCIAS = {
+  una_vez: "Una sola vez",
+  semanal: "Cada semana",
+  quincenal: "Cada 15 días",
+  mensual: "Cada mes",
+  bimestral: "Cada 2 meses",
+  trimestral: "Cada 3 meses",
+  semestral: "Cada 6 meses",
+  anual: "Cada año",
+};
+/** Máximos por cuenta, para que nadie llene la base. */
+const MAX_MOVIMIENTOS = 20_000;
+const MAX_RECORDATORIOS = 100;
+
+// ---------------------------------------------------------------- utilidades
+
+const texto = (v, max) =>
+  typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "";
+const esFecha = (v) =>
+  typeof v === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const correoValido = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+export const normalizarCorreo = (v) => texto(v, 120).toLowerCase();
+export const normalizarDocumento = (v) =>
+  texto(v, 30)
+    .replace(/[\s.-]/g, "")
+    .toUpperCase();
+
+const escapar = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+
+/** Hoy en Colombia (UTC−5) como AAAA-MM-DD, y la hora (0 a 23). */
+export function ahoraColombia(ahora = new Date()) {
+  const co = new Date(ahora.getTime() - 5 * 3600_000);
+  return { hoy: co.toISOString().slice(0, 10), hora: co.getUTCHours() };
+}
+
+const huella = (token) => createHash("sha256").update(token).digest("hex");
+const tokenNuevo = () => randomBytes(32).toString("base64url");
+
+// ---------------------------------------------------------------- contraseñas
+
+const SCRYPT = { N: 16384, r: 8, p: 1 };
+
+export async function cifrarClave(clave) {
+  const sal = randomBytes(16);
+  const hash = await scryptAsync(clave, sal, 64, SCRYPT);
+  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${sal.toString("base64")}$${hash.toString("base64")}`;
+}
+
+export async function claveCorrecta(clave, guardada) {
+  const partes = String(guardada ?? "").split("$");
+  if (partes.length !== 6 || partes[0] !== "scrypt") return false;
+  const [, N, r, p, sal, hash] = partes;
+  const esperado = Buffer.from(hash, "base64");
+  const calculado = await scryptAsync(
+    String(clave),
+    Buffer.from(sal, "base64"),
+    esperado.length,
+    { N: Number(N), r: Number(r), p: Number(p) },
+  );
+  return timingSafeEqual(esperado, calculado);
+}
+
+// Para comparar en el mismo tiempo aunque el correo no exista.
+let claveFalsa;
+const hashFalso = async () =>
+  (claveFalsa ??= await cifrarClave("x".repeat(12)));
+
+// ---------------------------------------------------------------- sesión
+
+export function firmarSesion(datos, secreto) {
+  const cuerpo = Buffer.from(JSON.stringify(datos)).toString("base64url");
+  const firma = createHmac("sha256", secreto)
+    .update(cuerpo)
+    .digest("base64url");
+  return `${cuerpo}.${firma}`;
+}
+
+export function leerSesion(valor, secreto, ahora = Date.now()) {
+  if (typeof valor !== "string" || !valor.includes(".")) return null;
+  const [cuerpo, firma] = valor.split(".");
+  const esperada = createHmac("sha256", secreto).update(cuerpo).digest();
+  const recibida = Buffer.from(firma ?? "", "base64url");
+  if (
+    recibida.length !== esperada.length ||
+    !timingSafeEqual(recibida, esperada)
+  ) {
+    return null;
+  }
+  try {
+    const datos = JSON.parse(Buffer.from(cuerpo, "base64url").toString());
+    return typeof datos?.u === "string" && datos.v > ahora ? datos : null;
+  } catch {
+    return null;
+  }
+}
+
+function leerCookie(req, nombre) {
+  for (const parte of (req.get("cookie") ?? "").split(";")) {
+    const [k, ...v] = parte.trim().split("=");
+    if (k === nombre) return decodeURIComponent(v.join("="));
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- validación
+
+export function validarRegistro(c) {
+  const d = {
+    nombre: texto(c?.nombre, 60),
+    apellido: texto(c?.apellido, 60),
+    tipo_documento: texto(c?.tipoDocumento, 5),
+    documento: normalizarDocumento(c?.documento),
+    correo: normalizarCorreo(c?.correo),
+  };
+  const clave = typeof c?.clave === "string" ? c.clave : "";
+  if (!d.nombre) return { error: "nombre" };
+  if (!d.apellido) return { error: "apellido" };
+  if (!TIPOS_DOCUMENTO.includes(d.tipo_documento))
+    return { error: "tipoDocumento" };
+  if (!/^[A-Z0-9]{5,15}$/.test(d.documento)) return { error: "documento" };
+  if (!correoValido(d.correo)) return { error: "correo" };
+  if (clave.length < 8 || clave.length > 200) return { error: "clave" };
+  const a = c?.autorizacion;
+  if (!a || typeof a !== "object" || typeof a.texto !== "string")
+    return { error: "autorizacion" };
+  return {
+    datos: d,
+    clave,
+    autorizacion: {
+      texto: texto(a.texto, 1000),
+      versionPolitica: texto(a.versionPolitica, 40),
+      paginaOrigen: "/mi-presupuesto/registro",
+    },
+  };
+}
+
+export function validarMovimiento(c, hoy) {
+  const m = {
+    fecha: c?.fecha,
+    tipo: c?.tipo,
+    concepto: texto(c?.concepto, 80),
+    monto: Number(c?.monto),
+  };
+  if (!esFecha(m.fecha) || m.fecha > hoy || m.fecha < "1990-01-01")
+    return { error: "fecha" };
+  if (!["ingreso", "retiro"].includes(m.tipo)) return { error: "tipo" };
+  if (!m.concepto) return { error: "concepto" };
+  if (!(m.monto > 0) || m.monto > 1e13) return { error: "monto" };
+  m.monto = Math.round(m.monto * 100) / 100;
+  return { movimiento: m };
+}
+
+export function validarRecordatorio(c) {
+  const r = {
+    titulo: texto(c?.titulo, 80),
+    tipo: c?.tipo,
+    monto:
+      c?.monto === null || c?.monto === undefined || c?.monto === ""
+        ? null
+        : Number(c.monto),
+    frecuencia: c?.frecuencia,
+    fecha_inicio: c?.fechaInicio,
+    dias_antes: Number(c?.diasAntes ?? 0),
+    avisar_el_dia: c?.avisarElDia === true,
+    activo: c?.activo !== false,
+    notas: texto(c?.notas, 300) || null,
+  };
+  if (!r.titulo) return { error: "titulo" };
+  if (!(r.tipo in TIPOS_RECORDATORIO)) return { error: "tipo" };
+  if (r.monto !== null && (!(r.monto > 0) || r.monto > 1e13))
+    return { error: "monto" };
+  if (!(r.frecuencia in FRECUENCIAS)) return { error: "frecuencia" };
+  if (!esFecha(r.fecha_inicio) || r.fecha_inicio < "2000-01-01")
+    return { error: "fechaInicio" };
+  if (!Number.isInteger(r.dias_antes) || r.dias_antes < 0 || r.dias_antes > 30)
+    return { error: "diasAntes" };
+  return { recordatorio: r };
+}
+
+// ---------------------------------------------------------------- fechas
+
+const MS_DIA = 86_400_000;
+const aMs = (f) => Date.parse(`${f}T00:00:00Z`);
+const aFecha = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const sumarDias = (f, n) => aFecha(aMs(f) + n * MS_DIA);
+
+function sumarMeses(f, n) {
+  const [a, m, d] = f.split("-").map(Number);
+  const fin = new Date(Date.UTC(a, m - 1 + n + 1, 0)).getUTCDate();
+  return aFecha(Date.UTC(a, m - 1 + n, Math.min(d, fin)));
+}
+
+const PASO = {
+  semanal: [7, 0],
+  quincenal: [15, 0],
+  mensual: [0, 1],
+  bimestral: [0, 2],
+  trimestral: [0, 3],
+  semestral: [0, 6],
+  anual: [0, 12],
+};
+
+/**
+ * La primera fecha de pago en `desde` o después. Las mensuales cuentan
+ * desde la fecha de inicio (un 31 cae el último día de los meses cortos y
+ * vuelve al 31). Una sola vez: la fecha, o null si ya pasó.
+ */
+export function siguientePago(inicio, frecuencia, desde) {
+  if (inicio >= desde) return inicio;
+  if (frecuencia === "una_vez" || !PASO[frecuencia]) return null;
+  const [dias, meses] = PASO[frecuencia];
+  if (dias) {
+    const saltos = Math.ceil((aMs(desde) - aMs(inicio)) / (dias * MS_DIA));
+    return sumarDias(inicio, saltos * dias);
+  }
+  const [a0, m0] = inicio.split("-").map(Number);
+  const [a1, m1] = desde.split("-").map(Number);
+  let n = Math.max(0, Math.floor(((a1 - a0) * 12 + (m1 - m0)) / meses));
+  let f = sumarMeses(inicio, n * meses);
+  while (f < desde) f = sumarMeses(inicio, ++n * meses);
+  return f;
+}
+
+/**
+ * Qué aviso le toca hoy a un recordatorio: "antes" (faltan `dias_antes`
+ * días o menos y no se ha mandado para este pago), "dia" (hoy es el pago y
+ * pidió aviso ese día) o null.
+ */
+export function avisoPendiente(r, hoy) {
+  if (!r.activo) return null;
+  const pago = siguientePago(r.fecha_inicio, r.frecuencia, hoy);
+  if (!pago) return null;
+  if (pago === hoy && r.avisar_el_dia && r.dias_antes > 0) {
+    return r.avisado_dia_para === pago ? null : { pago, cual: "dia" };
+  }
+  if (sumarDias(pago, -r.dias_antes) <= hoy && r.avisado_para !== pago) {
+    return { pago, cual: "antes" };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Directus
+
+/** Almacén en Directus con el token del "Servidor presupuesto". */
+export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
+  async function api(metodo, ruta, cuerpo) {
+    if (!token) throw new Error("Falta PRESUPUESTO_TOKEN");
+    const r = await fetch(DIRECTUS + ruta, {
+      method: metodo,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(cuerpo ? { "Content-Type": "application/json" } : {}),
+      },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (r.status === 204) return null;
+    const t = await r.text();
+    if (!r.ok) {
+      const e = new Error(
+        `Directus ${r.status} en ${metodo} ${ruta.split("?")[0]}: ${t.slice(0, 200)}`,
+      );
+      e.status = r.status;
+      throw e;
+    }
+    return t ? JSON.parse(t).data : null;
+  }
+  const filtro = (f) => encodeURIComponent(JSON.stringify(f));
+  const uno = async (col, f) =>
+    (await api("GET", `/items/${col}?limit=1&filter=${filtro(f)}`))[0] ?? null;
+  const num = (x) => (x == null ? x : Number(x));
+  const mov = (m) => ({ ...m, monto: num(m.monto) });
+  const rec = (r) => ({ ...r, monto: num(r.monto) });
+  const usu = (u) => u && { ...u, tasa_ea: num(u.tasa_ea) ?? 0 };
+  const U = "usuarios_presupuesto";
+  const M = "movimientos_presupuesto";
+  const R = "recordatorios_presupuesto";
+  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto";
+  const CAMPOS_REC =
+    "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
+  return {
+    usuarioPorCorreo: async (correo) =>
+      usu(await uno(U, { correo: { _eq: correo } })),
+    usuarioPorDocumento: async (tipo, numero) =>
+      usu(
+        await uno(U, {
+          tipo_documento: { _eq: tipo },
+          documento: { _eq: numero },
+        }),
+      ),
+    usuarioPorToken: async (hash) =>
+      usu(await uno(U, { token_hash: { _eq: hash } })),
+    usuario: async (id) =>
+      usu(
+        await api("GET", `/items/${U}/${encodeURIComponent(id)}`).catch((e) => {
+          // Directus responde 403 cuando el registro no existe.
+          if (e.status === 403 || e.status === 404) return null;
+          throw e;
+        }),
+      ),
+    crearUsuario: async (d) => usu(await api("POST", `/items/${U}`, d)),
+    cambiarUsuario: (id, d) =>
+      api("PATCH", `/items/${U}/${encodeURIComponent(id)}`, d),
+    borrarUsuario: async (id) => {
+      // Primero lo de la persona (las relaciones también borran en cascada).
+      for (const col of [M, R]) {
+        const ids = (
+          await api(
+            "GET",
+            `/items/${col}?limit=-1&fields=id&filter=${filtro({ usuario: { _eq: id } })}`,
+          )
+        ).map((x) => x.id);
+        if (ids.length) await api("DELETE", `/items/${col}`, ids);
+      }
+      await api("DELETE", `/items/${U}/${encodeURIComponent(id)}`);
+    },
+    movimientos: async (usuario) =>
+      (
+        await api(
+          "GET",
+          `/items/${M}?limit=-1&fields=${CAMPOS_MOV}&sort=fecha,date_created&filter=${filtro({ usuario: { _eq: usuario } })}`,
+        )
+      ).map(mov),
+    contarMovimientos: async (usuario) =>
+      Number(
+        (
+          await api(
+            "GET",
+            `/items/${M}?aggregate[count]=id&filter=${filtro({ usuario: { _eq: usuario } })}`,
+          )
+        )[0]?.count?.id ?? 0,
+      ),
+    crearMovimiento: async (d) =>
+      mov(await api("POST", `/items/${M}?fields=${CAMPOS_MOV}`, d)),
+    movimientoDe: (usuario, id) =>
+      uno(M, { id: { _eq: id }, usuario: { _eq: usuario } }),
+    cambiarMovimiento: async (id, d) =>
+      mov(
+        await api(
+          "PATCH",
+          `/items/${M}/${encodeURIComponent(id)}?fields=${CAMPOS_MOV}`,
+          d,
+        ),
+      ),
+    borrarMovimiento: (id) =>
+      api("DELETE", `/items/${M}/${encodeURIComponent(id)}`),
+    recordatorios: async (usuario) =>
+      (
+        await api(
+          "GET",
+          `/items/${R}?limit=-1&fields=${CAMPOS_REC}&sort=fecha_inicio&filter=${filtro({ usuario: { _eq: usuario } })}`,
+        )
+      ).map(rec),
+    recordatorioDe: (usuario, id) =>
+      uno(R, { id: { _eq: id }, usuario: { _eq: usuario } }),
+    crearRecordatorio: async (d) =>
+      rec(await api("POST", `/items/${R}?fields=${CAMPOS_REC}`, d)),
+    cambiarRecordatorio: async (id, d) =>
+      rec(
+        await api(
+          "PATCH",
+          `/items/${R}/${encodeURIComponent(id)}?fields=${CAMPOS_REC}`,
+          d,
+        ),
+      ),
+    borrarRecordatorio: (id) =>
+      api("DELETE", `/items/${R}/${encodeURIComponent(id)}`),
+    /** Borra las cuentas sin confirmar creadas antes de `fecha` (ISO). */
+    borrarSinConfirmar: async (fecha) => {
+      const ids = (
+        await api(
+          "GET",
+          `/items/${U}?limit=-1&fields=id&filter=${filtro({ estado: { _eq: "pendiente" }, date_created: { _lt: fecha } })}`,
+        )
+      ).map((x) => x.id);
+      if (ids.length) await api("DELETE", `/items/${U}`, ids);
+      return ids.length;
+    },
+    /** Los activos de cuentas activas, con el nombre y correo del dueño. */
+    recordatoriosActivos: async () =>
+      (
+        await api(
+          "GET",
+          `/items/${R}?limit=-1&fields=${CAMPOS_REC},usuario.id,usuario.nombre,usuario.correo,usuario.estado&filter=${filtro({ activo: { _eq: true }, usuario: { estado: { _eq: "activo" } } })}`,
+        )
+      ).map(rec),
+  };
+}
+
+// ---------------------------------------------------------------- correos
+
+const pesos = (n) =>
+  "$" + new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 }).format(n);
+
+const FECHA_LARGA = new Intl.DateTimeFormat("es-CO", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+export const fechaLarga = (f) => FECHA_LARGA.format(new Date(`${f}T00:00:00Z`));
+
+/**
+ * Correo con el formato de Credimetría: logo, título, párrafos (HTML ya
+ * escapado), botón opcional y pie.
+ */
+export function plantillaCorreo(
+  { to, subject, previa, titulo, parrafos, boton, pie, texto: plano },
+  logo = logoCorreo(),
+) {
+  const azul = "#0b4f8c";
+  const tinta = "#1b2733";
+  const srcLogo = logo ? `cid:${CID_LOGO}` : `${SITIO}/correo/credimetria.png`;
+  const html = `<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapar(subject)}</title></head>
+<body style="margin:0;padding:0;background:#eef3f8">
+  <div style="display:none;max-height:0;overflow:hidden">${escapar(previa)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef3f8">
+    <tr><td align="center" style="padding:24px 12px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden">
+        <tr><td style="padding:24px 32px;border-bottom:4px solid ${azul}">
+          <a href="${SITIO}"><img src="${srcLogo}" width="190" alt="Credimetría" style="display:block;border:0;width:190px;height:auto"></a>
+        </td></tr>
+        <tr><td style="padding:32px 32px 8px">
+          <h1 style="margin:0 0 12px;font:bold 22px/1.3 Arial,sans-serif;color:${tinta}">${escapar(titulo)}</h1>
+          ${parrafos.map((p) => `<p style="margin:0 0 16px;font:15px/1.6 Arial,sans-serif;color:${tinta}">${p}</p>`).join("\n          ")}
+        </td></tr>
+        ${
+          boton
+            ? `<tr><td style="padding:0 32px 28px">
+          <a href="${escapar(boton.url)}" style="display:inline-block;background:${azul};color:#ffffff;font:bold 16px Arial,sans-serif;text-decoration:none;padding:14px 28px;border-radius:10px">${escapar(boton.texto)}</a>
+        </td></tr>`
+            : ""
+        }
+        <tr><td style="padding:20px 32px;background:#0b2a4a;font:12px/1.6 Arial,sans-serif;color:#c9d6e3">
+          ${pie} <a href="${SITIO}/politica-de-datos" style="color:#ffffff">Política de tratamiento de datos</a>.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+  return {
+    to,
+    subject,
+    html,
+    text: plano,
+    ...(logo && {
+      attachments: [
+        {
+          filename: "credimetria.png",
+          content: logo,
+          contentType: "image/png",
+          cid: CID_LOGO,
+          contentDisposition: "inline",
+        },
+      ],
+    }),
+  };
+}
+
+const PIE_CUENTA =
+  "Recibes este correo porque tienes una cuenta en Mi presupuesto de Credimetría.";
+
+export function correoConfirmar(u, token) {
+  const url = `${SITIO}/mi-presupuesto/confirmar?token=${token}`;
+  return plantillaCorreo({
+    to: u.correo,
+    subject: "Confirma tu cuenta de Mi presupuesto",
+    previa: "Un clic y listo: ya puedes organizar tu presupuesto.",
+    titulo: `Hola, ${u.nombre}: confirma tu cuenta`,
+    parrafos: [
+      "Gracias por registrarte en <b>Mi presupuesto</b> de Credimetría. Confirma tu correo para empezar a anotar tus movimientos, ver cuánto te renta tu dinero y crear recordatorios de pago.",
+      "El enlace vence en 48 horas. Si no fuiste tú, ignora este correo y no se crea nada.",
+    ],
+    boton: { url, texto: "Confirmar mi cuenta" },
+    pie: "Recibes este correo porque alguien se registró con esta dirección en Mi presupuesto de Credimetría.",
+    texto: [
+      `Hola, ${u.nombre}: confirma tu cuenta de Mi presupuesto.`,
+      "",
+      `Abre este enlace (vence en 48 horas): ${url}`,
+      "",
+      "Si no fuiste tú, ignora este correo.",
+      "— Equipo de Credimetría",
+    ].join("\n"),
+  });
+}
+
+export function correoRestablecer(u, token) {
+  const url = `${SITIO}/mi-presupuesto/restablecer?token=${token}`;
+  return plantillaCorreo({
+    to: u.correo,
+    subject: "Cambia tu contraseña de Mi presupuesto",
+    previa: "Pediste cambiar tu contraseña.",
+    titulo: `Hola, ${u.nombre}: cambia tu contraseña`,
+    parrafos: [
+      "Pediste cambiar la contraseña de tu cuenta de Mi presupuesto. Usa el botón para poner una nueva.",
+      "El enlace vence en 2 horas. Si no lo pediste, ignora este correo: tu contraseña sigue igual.",
+    ],
+    boton: { url, texto: "Poner una contraseña nueva" },
+    pie: PIE_CUENTA,
+    texto: [
+      `Hola, ${u.nombre}: pediste cambiar tu contraseña de Mi presupuesto.`,
+      "",
+      `Abre este enlace (vence en 2 horas): ${url}`,
+      "",
+      "Si no lo pediste, ignora este correo.",
+      "— Equipo de Credimetría",
+    ].join("\n"),
+  });
+}
+
+export function correoRecordatorio(r, usuario, pago, hoy) {
+  const faltan = Math.round((aMs(pago) - aMs(hoy)) / MS_DIA);
+  const cuando =
+    faltan <= 0 ? "hoy" : faltan === 1 ? "mañana" : `en ${faltan} días`;
+  const tipo = TIPOS_RECORDATORIO[r.tipo] ?? "Pago";
+  const monto = r.monto ? ` por ${pesos(r.monto)}` : "";
+  const url = `${SITIO}/mi-presupuesto/recordatorios`;
+  return plantillaCorreo({
+    to: usuario.correo,
+    subject: `Recordatorio: ${r.titulo} vence ${cuando}`,
+    previa: `${tipo}${monto}: ${fechaLarga(pago)}.`,
+    titulo: `Hola, ${usuario.nombre}: ${r.titulo} vence ${cuando}`,
+    parrafos: [
+      `Te recordamos pagar <b>${escapar(r.titulo)}</b>${escapar(monto)} el <b>${escapar(fechaLarga(pago))}</b>.`,
+      `<span style="color:#5b6b7b">${escapar(tipo)} · ${escapar(FRECUENCIAS[r.frecuencia] ?? "")}</span>`,
+      ...(r.notas ? [escapar(r.notas)] : []),
+      "Pagar a tiempo evita intereses de mora y reportes en las centrales de riesgo.",
+    ],
+    boton: { url, texto: "Ver mis recordatorios" },
+    pie: `${PIE_CUENTA} Puedes cambiar o quitar este recordatorio en Mi presupuesto.`,
+    texto: [
+      `Hola, ${usuario.nombre}: ${r.titulo} vence ${cuando}.`,
+      "",
+      `Pagar ${r.titulo}${monto} el ${fechaLarga(pago)}.`,
+      ...(r.notas ? ["", r.notas] : []),
+      "",
+      `Tus recordatorios: ${url}`,
+      "— Equipo de Credimetría",
+    ].join("\n"),
+  });
+}
+
+// ---------------------------------------------------------------- recordatorios
+
+/**
+ * Manda los avisos que tocan hoy y los marca como enviados. Solo entre las
+ * 7 a. m. y las 9 p. m. de Colombia. Devuelve cuántos mandó.
+ */
+export async function revisarRecordatorios({
+  almacen,
+  mandar = mandarCorreo,
+  ahora = new Date(),
+}) {
+  const { hoy, hora } = ahoraColombia(ahora);
+  if (hora < 7 || hora >= 21) return 0;
+  let enviados = 0;
+  for (const r of await almacen.recordatoriosActivos()) {
+    const aviso = avisoPendiente(r, hoy);
+    if (!aviso || !r.usuario?.correo) continue;
+    // Se marca antes de mandar: si el correo falla no se repite cada hora.
+    await almacen.cambiarRecordatorio(
+      r.id,
+      aviso.cual === "dia"
+        ? { avisado_dia_para: aviso.pago }
+        : { avisado_para: aviso.pago },
+    );
+    await mandar(correoRecordatorio(r, r.usuario, aviso.pago, hoy));
+    enviados++;
+  }
+  return enviados;
+}
+
+/** Las cuentas sin confirmar se borran a los 7 días (lo dice la política). */
+export async function limpiarSinConfirmar(almacen, ahora = new Date()) {
+  const n = await almacen.borrarSinConfirmar(
+    new Date(ahora.getTime() - 7 * MS_DIA).toISOString(),
+  );
+  if (n) console.log(`Presupuesto: ${n} cuenta(s) sin confirmar borrada(s).`);
+  return n;
+}
+
+// ---------------------------------------------------------------- rutas
+
+function limitador(maximo, ventanaMs) {
+  const marcas = new Map();
+  return (clave) => {
+    const ahora = Date.now();
+    const lista = (marcas.get(clave) ?? []).filter(
+      (t) => ahora - t < ventanaMs,
+    );
+    if (lista.length >= maximo) return false;
+    lista.push(ahora);
+    marcas.set(clave, lista);
+    if (marcas.size > 10_000) marcas.clear();
+    return true;
+  };
+}
+
+const ipDe = (req) =>
+  req.get("cf-connecting-ip") ??
+  req.get("x-forwarded-for")?.split(",")[0].trim() ??
+  req.socket.remoteAddress ??
+  null;
+
+/** Lo que el navegador ve de la cuenta (nunca la clave ni los tokens). */
+const cuentaPublica = (u) => ({
+  nombre: u.nombre,
+  apellido: u.apellido,
+  correo: u.correo,
+  tipoDocumento: u.tipo_documento,
+  documento: u.documento,
+  tasaEA: Number(u.tasa_ea ?? 0),
+});
+
+const recordatorioPublico = (r) => ({
+  id: r.id,
+  titulo: r.titulo,
+  tipo: r.tipo,
+  monto: r.monto,
+  frecuencia: r.frecuencia,
+  fechaInicio: r.fecha_inicio,
+  diasAntes: r.dias_antes,
+  avisarElDia: r.avisar_el_dia,
+  activo: r.activo,
+  notas: r.notas,
+});
+
+/**
+ * /api/presupuesto/*. `almacen`, `mandar`, `verificar` y `secreto` se
+ * cambian en las pruebas; `revisarCada` (ms) en 0 no revisa recordatorios.
+ */
+export function rutasPresupuesto(
+  app,
+  {
+    almacen = almacenDirectus(),
+    mandar = mandarCorreo,
+    verificar = verificarTurnstile,
+    secreto = process.env.SESION_SECRETO,
+    token = process.env.PRESUPUESTO_TOKEN,
+    revisarCada = 60 * 60_000,
+    ahora = () => new Date(),
+  } = {},
+) {
+  const listo = !!token && typeof secreto === "string" && secreto.length >= 32;
+  console.log(
+    listo
+      ? "Mi presupuesto: listo."
+      : `Mi presupuesto: APAGADO (falta ${[!token && "PRESUPUESTO_TOKEN", !(secreto?.length >= 32) && "SESION_SECRETO"].filter(Boolean).join(" y ")}).`,
+  );
+
+  const limiteRegistro = limitador(5, 10 * 60_000);
+  const limiteEntrar = limitador(10, 10 * 60_000);
+  const limiteCorreo = limitador(5, 15 * 60_000);
+  const limiteOlvide = limitador(5, 10 * 60_000);
+
+  const r = express.Router();
+  r.use(express.json({ limit: "20kb" }));
+  r.use((req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (!listo) {
+      return res
+        .status(503)
+        .json({ error: "Mi presupuesto no está disponible por ahora." });
+    }
+    // Contra CSRF: solo JSON y, si el navegador manda Origin, el mismo sitio.
+    if (req.method !== "GET") {
+      const origen = req.get("origin");
+      if (origen) {
+        let host = "";
+        try {
+          host = new URL(origen).host;
+        } catch {
+          // Origin raro: se rechaza abajo.
+        }
+        const propio = req.get("x-forwarded-host") ?? req.get("host");
+        if (host !== propio)
+          return res.status(403).json({ error: "Origen no permitido." });
+      }
+      // Con cuerpo, solo JSON (un formulario de otro sitio no puede mandarlo).
+      const conCuerpo = Number(req.get("content-length") ?? 0) > 0;
+      if (conCuerpo && !req.is("application/json")) {
+        return res.status(415).json({ error: "Se espera JSON." });
+      }
+    }
+    next();
+  });
+
+  const ponerSesion = (res, u) => {
+    const valor = firmarSesion(
+      { u: u.id, s: u.sesion_version ?? 1, v: Date.now() + DURACION_SESION_MS },
+      secreto,
+    );
+    res.cookie(COOKIE, valor, {
+      httpOnly: true,
+      secure:
+        process.env.NODE_ENV === "production" || SITIO.startsWith("https"),
+      sameSite: "lax",
+      path: "/api/presupuesto",
+      maxAge: DURACION_SESION_MS,
+    });
+  };
+  const quitarSesion = (res) =>
+    res.clearCookie(COOKIE, { path: "/api/presupuesto" });
+
+  /** Pide sesión: deja la cuenta en req.usuario o responde 401. */
+  const conSesion = async (req, res, next) => {
+    const s = leerSesion(leerCookie(req, COOKIE), secreto);
+    if (!s) return res.status(401).json({ error: "sesion" });
+    try {
+      const u = await almacen.usuario(s.u);
+      if (!u || u.estado !== "activo" || (u.sesion_version ?? 1) !== s.s) {
+        quitarSesion(res);
+        return res.status(401).json({ error: "sesion" });
+      }
+      req.usuario = u;
+      next();
+    } catch (e) {
+      console.error("Presupuesto: no se pudo leer la sesión:", e.message);
+      res.status(503).json({ error: "No pudimos cargar tu cuenta." });
+    }
+  };
+
+  const envolver = (fn) => async (req, res) => {
+    try {
+      await fn(req, res);
+    } catch (e) {
+      console.error(`Presupuesto: falló ${req.method} ${req.path}:`, e.message);
+      if (!res.headersSent)
+        res
+          .status(503)
+          .json({ error: "No pudimos hacerlo; intenta de nuevo." });
+    }
+  };
+
+  const mandarConfirmacion = async (u) => {
+    const t = tokenNuevo();
+    await almacen.cambiarUsuario(u.id, {
+      token_hash: huella(t),
+      token_tipo: "confirmar",
+      token_vence: new Date(Date.now() + VIGENCIA_ENLACE_MS).toISOString(),
+    });
+    await mandar(correoConfirmar(u, t));
+  };
+
+  // ---- cuenta
+
+  r.post(
+    "/registro",
+    envolver(async (req, res) => {
+      const ip = ipDe(req);
+      if (!limiteRegistro(ip))
+        return res
+          .status(429)
+          .json({ error: "Demasiados intentos; espera unos minutos." });
+      if (!(await verificar(req.body?.turnstileToken, ip)))
+        return res.status(400).json({ error: "verificacion" });
+      const v = validarRegistro(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const { datos, clave } = v;
+
+      const yaCorreo = await almacen.usuarioPorCorreo(datos.correo);
+      if (yaCorreo) {
+        // Si no la ha confirmado, se le vuelve a mandar el enlace.
+        if (yaCorreo.estado === "pendiente") {
+          await mandarConfirmacion(yaCorreo);
+          return res.status(200).json({ ok: true, reenviado: true });
+        }
+        return res.status(409).json({ error: "existe" });
+      }
+      if (
+        await almacen.usuarioPorDocumento(datos.tipo_documento, datos.documento)
+      )
+        return res.status(409).json({ error: "existe" });
+
+      const u = await almacen.crearUsuario({
+        ...datos,
+        estado: "pendiente",
+        clave_hash: await cifrarClave(clave),
+        sesion_version: 1,
+        tasa_ea: 0,
+        autorizacion: {
+          ...v.autorizacion,
+          fecha: ahora().toISOString(),
+          ip,
+        },
+      });
+      res.status(201).json({ ok: true });
+      console.log("Presupuesto: cuenta nueva (pendiente de confirmar).");
+      await mandarConfirmacion(u);
+    }),
+  );
+
+  r.post(
+    "/confirmar",
+    envolver(async (req, res) => {
+      const t = typeof req.body?.token === "string" ? req.body.token : "";
+      if (!t || t.length > 100)
+        return res.status(400).json({ error: "enlace" });
+      const u = await almacen.usuarioPorToken(huella(t));
+      if (
+        !u ||
+        u.token_tipo !== "confirmar" ||
+        Date.parse(u.token_vence) < Date.now()
+      ) {
+        return res.status(400).json({ error: "enlace" });
+      }
+      await almacen.cambiarUsuario(u.id, {
+        estado: "activo",
+        confirmado_en: ahora().toISOString(),
+        token_hash: null,
+        token_tipo: null,
+        token_vence: null,
+      });
+      ponerSesion(res, u);
+      res.json({ ok: true, cuenta: cuentaPublica(u) });
+    }),
+  );
+
+  r.post(
+    "/reenviar",
+    envolver(async (req, res) => {
+      const correo = normalizarCorreo(req.body?.correo);
+      if (!limiteCorreo(`reenviar:${correo}`) || !limiteOlvide(ipDe(req)))
+        return res
+          .status(429)
+          .json({ error: "Demasiados intentos; espera unos minutos." });
+      const u =
+        correoValido(correo) && (await almacen.usuarioPorCorreo(correo));
+      if (u && u.estado === "pendiente") await mandarConfirmacion(u);
+      // Igual para todos: no revela qué correos tienen cuenta.
+      res.json({ ok: true });
+    }),
+  );
+
+  r.post(
+    "/entrar",
+    envolver(async (req, res) => {
+      const correo = normalizarCorreo(req.body?.correo);
+      const clave = typeof req.body?.clave === "string" ? req.body.clave : "";
+      if (!limiteEntrar(ipDe(req)) || !limiteCorreo(`entrar:${correo}`))
+        return res
+          .status(429)
+          .json({ error: "Demasiados intentos; espera unos minutos." });
+      const u =
+        correoValido(correo) && (await almacen.usuarioPorCorreo(correo));
+      const bien = await claveCorrecta(
+        clave.slice(0, 200),
+        u ? u.clave_hash : await hashFalso(),
+      );
+      if (!u || !bien || u.estado === "bloqueado")
+        return res.status(401).json({ error: "datos" });
+      if (u.estado !== "activo")
+        return res.status(403).json({ error: "pendiente" });
+      await almacen.cambiarUsuario(u.id, {
+        ultimo_ingreso: ahora().toISOString(),
+      });
+      ponerSesion(res, u);
+      res.json({ ok: true, cuenta: cuentaPublica(u) });
+    }),
+  );
+
+  r.post("/salir", (req, res) => {
+    quitarSesion(res);
+    res.json({ ok: true });
+  });
+
+  r.post(
+    "/olvide",
+    envolver(async (req, res) => {
+      const ip = ipDe(req);
+      const correo = normalizarCorreo(req.body?.correo);
+      if (!limiteOlvide(ip) || !limiteCorreo(`olvide:${correo}`))
+        return res
+          .status(429)
+          .json({ error: "Demasiados intentos; espera unos minutos." });
+      if (!(await verificar(req.body?.turnstileToken, ip)))
+        return res.status(400).json({ error: "verificacion" });
+      const u =
+        correoValido(correo) && (await almacen.usuarioPorCorreo(correo));
+      res.json({ ok: true }); // Igual para todos.
+      if (u && u.estado !== "bloqueado") {
+        const t = tokenNuevo();
+        await almacen.cambiarUsuario(u.id, {
+          token_hash: huella(t),
+          token_tipo: "restablecer",
+          token_vence: new Date(
+            Date.now() + VIGENCIA_RESTABLECER_MS,
+          ).toISOString(),
+        });
+        await mandar(correoRestablecer(u, t));
+      }
+    }),
+  );
+
+  r.post(
+    "/restablecer",
+    envolver(async (req, res) => {
+      const t = typeof req.body?.token === "string" ? req.body.token : "";
+      const clave = typeof req.body?.clave === "string" ? req.body.clave : "";
+      if (clave.length < 8 || clave.length > 200)
+        return res.status(400).json({ error: "clave" });
+      const u =
+        t && t.length < 100 && (await almacen.usuarioPorToken(huella(t)));
+      if (
+        !u ||
+        u.token_tipo !== "restablecer" ||
+        Date.parse(u.token_vence) < Date.now()
+      ) {
+        return res.status(400).json({ error: "enlace" });
+      }
+      const nueva = {
+        ...u,
+        estado: u.estado === "pendiente" ? "activo" : u.estado,
+        sesion_version: (u.sesion_version ?? 1) + 1,
+      };
+      await almacen.cambiarUsuario(u.id, {
+        clave_hash: await cifrarClave(clave),
+        estado: nueva.estado,
+        sesion_version: nueva.sesion_version,
+        token_hash: null,
+        token_tipo: null,
+        token_vence: null,
+      });
+      if (nueva.estado === "activo") ponerSesion(res, nueva);
+      res.json({ ok: true });
+    }),
+  );
+
+  r.get(
+    "/yo",
+    conSesion,
+    envolver(async (req, res) => {
+      res.json({ cuenta: cuentaPublica(req.usuario) });
+    }),
+  );
+
+  r.patch(
+    "/yo",
+    conSesion,
+    envolver(async (req, res) => {
+      const tasa = Number(req.body?.tasaEA);
+      if (!(tasa >= 0 && tasa <= 100))
+        return res.status(400).json({ error: "tasaEA" });
+      await almacen.cambiarUsuario(req.usuario.id, {
+        tasa_ea: Math.round(tasa * 1000) / 1000,
+      });
+      res.json({ ok: true });
+    }),
+  );
+
+  /** Borra la cuenta y todo lo suyo (Ley 1581). Pide la contraseña. */
+  r.post(
+    "/borrar-cuenta",
+    conSesion,
+    envolver(async (req, res) => {
+      const clave = typeof req.body?.clave === "string" ? req.body.clave : "";
+      if (!(await claveCorrecta(clave.slice(0, 200), req.usuario.clave_hash)))
+        return res.status(401).json({ error: "clave" });
+      await almacen.borrarUsuario(req.usuario.id);
+      quitarSesion(res);
+      console.log("Presupuesto: una persona borró su cuenta.");
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- movimientos
+
+  r.get(
+    "/movimientos",
+    conSesion,
+    envolver(async (req, res) => {
+      res.json({ movimientos: await almacen.movimientos(req.usuario.id) });
+    }),
+  );
+
+  r.post(
+    "/movimientos",
+    conSesion,
+    envolver(async (req, res) => {
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarMovimiento(req.body, hoy);
+      if (v.error) return res.status(400).json({ error: v.error });
+      if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
+        return res.status(400).json({ error: "maximo" });
+      const m = await almacen.crearMovimiento({
+        ...v.movimiento,
+        usuario: req.usuario.id,
+      });
+      res.status(201).json({ movimiento: m });
+    }),
+  );
+
+  r.patch(
+    "/movimientos/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.movimientoDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarMovimiento(req.body, hoy);
+      if (v.error) return res.status(400).json({ error: v.error });
+      res.json({
+        movimiento: await almacen.cambiarMovimiento(
+          req.params.id,
+          v.movimiento,
+        ),
+      });
+    }),
+  );
+
+  r.delete(
+    "/movimientos/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.movimientoDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      await almacen.borrarMovimiento(req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- recordatorios
+
+  r.get(
+    "/recordatorios",
+    conSesion,
+    envolver(async (req, res) => {
+      const lista = await almacen.recordatorios(req.usuario.id);
+      res.json({ recordatorios: lista.map(recordatorioPublico) });
+    }),
+  );
+
+  r.post(
+    "/recordatorios",
+    conSesion,
+    envolver(async (req, res) => {
+      const v = validarRecordatorio(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      if (
+        (await almacen.recordatorios(req.usuario.id)).length >=
+        MAX_RECORDATORIOS
+      )
+        return res.status(400).json({ error: "maximo" });
+      const nuevo = await almacen.crearRecordatorio({
+        ...v.recordatorio,
+        usuario: req.usuario.id,
+      });
+      res.status(201).json({ recordatorio: recordatorioPublico(nuevo) });
+    }),
+  );
+
+  r.patch(
+    "/recordatorios/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      const actual = await almacen.recordatorioDe(
+        req.usuario.id,
+        req.params.id,
+      );
+      if (!actual) return res.status(404).json({ error: "No existe." });
+      const v = validarRecordatorio(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const cambios = { ...v.recordatorio };
+      // Si cambia la fecha o la frecuencia, los avisos empiezan de nuevo.
+      if (
+        actual.fecha_inicio !== cambios.fecha_inicio ||
+        actual.frecuencia !== cambios.frecuencia ||
+        Number(actual.dias_antes) !== cambios.dias_antes
+      ) {
+        cambios.avisado_para = null;
+        cambios.avisado_dia_para = null;
+      }
+      const r2 = await almacen.cambiarRecordatorio(req.params.id, cambios);
+      res.json({ recordatorio: recordatorioPublico(r2) });
+    }),
+  );
+
+  r.delete(
+    "/recordatorios/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.recordatorioDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      await almacen.borrarRecordatorio(req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  r.use((req, res) => res.status(404).json({ error: "No existe." }));
+  app.use("/api/presupuesto", r);
+
+  // ---- revisión de recordatorios cada hora
+  if (listo && revisarCada > 0) {
+    const revisar = () =>
+      limpiarSinConfirmar(almacen, ahora())
+        .then(() => revisarRecordatorios({ almacen, mandar, ahora: ahora() }))
+        .then(
+          (n) =>
+            n && console.log(`Presupuesto: ${n} recordatorio(s) enviado(s).`),
+        )
+        .catch((e) =>
+          console.error(
+            "Presupuesto: no se pudieron revisar los recordatorios:",
+            e.message,
+          ),
+        );
+    setTimeout(revisar, 60_000).unref();
+    setInterval(revisar, revisarCada).unref();
+  }
+}

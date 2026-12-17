@@ -1,0 +1,242 @@
+<div class="wrap pagina">
+  <app-nav-presupuesto />
+
+  <p class="muted intro">
+    Crea recordatorios de tus pagos y te llega un correo antes de cada uno. Así
+    no se te pasa una cuota ni pagas intereses de mora.
+  </p>
+
+  @if (mensaje(); as m) {
+    <p class="mp-aviso mp-aviso-ok" role="status">{{ m }}</p>
+  }
+
+  <div class="cuerpo">
+    <form
+      id="formRecordatorio"
+      class="formulario"
+      (ngSubmit)="guardar()"
+      novalidate
+      aria-labelledby="tituloFormRec"
+    >
+      <h2 id="tituloFormRec">
+        {{ editando() ? "Cambiar recordatorio" : "Nuevo recordatorio" }}
+      </h2>
+
+      <div class="campo">
+        <label for="rcTitulo">¿Qué tienes que pagar?</label>
+        <input
+          id="rcTitulo"
+          name="titulo"
+          maxlength="80"
+          placeholder="Ej.: Cuota del carro, Tarjeta Visa, Energía"
+          [ngModel]="b().titulo"
+          (ngModelChange)="cambiar('titulo', $event)"
+          [attr.aria-invalid]="intento() && invalidos().titulo"
+        />
+        @if (intento() && invalidos().titulo) {
+          <span class="error">Escribe qué vas a pagar.</span>
+        }
+      </div>
+
+      <div class="dos">
+        <div class="campo">
+          <label for="rcTipo">Tipo</label>
+          <select
+            id="rcTipo"
+            name="tipo"
+            [ngModel]="b().tipo"
+            (ngModelChange)="cambiar('tipo', $event)"
+          >
+            @for (t of tipos; track t.id) {
+              <option [value]="t.id">{{ t.texto }}</option>
+            }
+          </select>
+        </div>
+        <div class="campo">
+          <label for="rcMonto"
+            >Valor <span class="opcional">(opcional)</span></label
+          >
+          <input
+            id="rcMonto"
+            name="monto"
+            appMoneda
+            inputmode="decimal"
+            placeholder="$0"
+            [ngModel]="b().monto"
+            (ngModelChange)="cambiar('monto', $event)"
+          />
+        </div>
+      </div>
+
+      <div class="dos">
+        <div class="campo">
+          <label for="rcFecha">{{
+            b().frecuencia === "una_vez" ? "Fecha de pago" : "Próximo pago"
+          }}</label>
+          <input
+            id="rcFecha"
+            name="fechaInicio"
+            type="date"
+            [ngModel]="b().fechaInicio"
+            (ngModelChange)="cambiar('fechaInicio', $event)"
+            [attr.aria-invalid]="intento() && invalidos().fechaInicio"
+          />
+          @if (intento() && invalidos().fechaInicio) {
+            <span class="error">Elige la fecha.</span>
+          }
+        </div>
+        <div class="campo">
+          <label for="rcFrecuencia">Se repite</label>
+          <select
+            id="rcFrecuencia"
+            name="frecuencia"
+            [ngModel]="b().frecuencia"
+            (ngModelChange)="cambiar('frecuencia', $event)"
+          >
+            @for (f of frecuencias; track f.id) {
+              <option [value]="f.id">{{ f.texto }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="rcDias">Avisarme por correo</label>
+        <select
+          id="rcDias"
+          name="diasAntes"
+          [ngModel]="b().diasAntes"
+          (ngModelChange)="cambiar('diasAntes', +$event)"
+        >
+          @for (d of diasAntes; track d.valor) {
+            <option [value]="d.valor">{{ d.texto }}</option>
+          }
+        </select>
+      </div>
+
+      @if (b().diasAntes > 0) {
+        <label class="marca">
+          <input
+            type="checkbox"
+            name="avisarElDia"
+            [ngModel]="b().avisarElDia"
+            (ngModelChange)="cambiar('avisarElDia', $event)"
+          />
+          Y otro correo el mismo día del pago
+        </label>
+      }
+
+      <div class="campo">
+        <label for="rcNotas"
+          >Notas <span class="opcional">(opcional)</span></label
+        >
+        <textarea
+          id="rcNotas"
+          name="notas"
+          rows="2"
+          maxlength="300"
+          placeholder="Ej.: Se paga por la app del banco, referencia 123"
+          [ngModel]="b().notas"
+          (ngModelChange)="cambiar('notas', $event)"
+        ></textarea>
+      </div>
+
+      @if (error(); as e) {
+        <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+      }
+
+      <div class="botones">
+        <button
+          class="btn btn-principal"
+          type="submit"
+          [disabled]="guardando()"
+        >
+          {{
+            guardando()
+              ? "Guardando…"
+              : editando()
+                ? "Guardar cambios"
+                : "Crear recordatorio"
+          }}
+        </button>
+        @if (editando()) {
+          <button class="btn btn-borde" type="button" (click)="cancelar()">
+            Cancelar
+          </button>
+        }
+      </div>
+    </form>
+
+    <section class="lista" aria-labelledby="tituloListaRec">
+      <h2 id="tituloListaRec">Tus recordatorios</h2>
+      @if (cargando()) {
+        <p class="muted" role="status">Cargando…</p>
+      } @else if (errorCarga()) {
+        <div class="mp-aviso mp-aviso-error" role="alert">
+          <p>No pudimos cargar tus recordatorios.</p>
+          <button class="btn-texto" type="button" (click)="cargar()">
+            Intentar de nuevo
+          </button>
+        </div>
+      } @else {
+        @for (item of ordenados(); track item.r.id) {
+          <article class="rec" [class.pausado]="!item.r.activo">
+            <div
+              class="rec-fecha"
+              [class.pronto]="item.faltan !== null && item.faltan <= 3"
+            >
+              <span class="rec-cuando">{{
+                item.r.activo ? faltanTexto(item.faltan) : "Pausado"
+              }}</span>
+              @if (item.pago) {
+                <span class="rec-dia">{{ fechaLarga(item.pago) }}</span>
+              }
+            </div>
+            <div class="rec-cuerpo">
+              <h3>{{ item.r.titulo }}</h3>
+              <p class="rec-detalle">
+                {{ texto(tipos, item.r.tipo) }} ·
+                {{ texto(frecuencias, item.r.frecuencia) }}
+                @if (item.r.monto) {
+                  · <strong class="cifra">{{ item.r.monto | pesos }}</strong>
+                }
+              </p>
+              <p class="nota">
+                Correo {{ textoDiasAntes(item.r.diasAntes).toLowerCase() }}
+                @if (item.r.avisarElDia && item.r.diasAntes > 0) {
+                  y el mismo día
+                }
+              </p>
+              @if (item.r.notas) {
+                <p class="nota">{{ item.r.notas }}</p>
+              }
+            </div>
+            <div class="rec-acciones">
+              <button class="btn-texto" type="button" (click)="editar(item.r)">
+                Cambiar
+              </button>
+              <button
+                class="btn-texto"
+                type="button"
+                (click)="alternar(item.r)"
+              >
+                {{ item.r.activo ? "Pausar" : "Activar" }}
+              </button>
+              <button
+                class="btn-texto borrar"
+                type="button"
+                (click)="borrar(item.r)"
+              >
+                Borrar
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <p class="vacio muted">
+            Aún no tienes recordatorios. Crea el primero con el formulario.
+          </p>
+        }
+      }
+    </section>
+  </div>
+</div>

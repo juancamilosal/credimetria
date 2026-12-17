@@ -381,3 +381,111 @@ export const REPORTES: ConfigColeccion = {
     },
   ],
 };
+
+const TIPOS_DOCUMENTO = opciones([
+  ['CC', 'Cédula de ciudadanía'],
+  ['CE', 'Cédula de extranjería'],
+  ['PPT', 'Permiso por Protección Temporal'],
+  ['PA', 'Pasaporte'],
+]);
+
+/**
+ * Cuentas de Mi presupuesto. Solo los datos de la cuenta: nunca la
+ * contraseña ni los tokens, y tampoco sus movimientos (son privados).
+ */
+export const USUARIOS: ConfigColeccion = {
+  coleccion: 'usuarios_presupuesto',
+  titulo: 'Usuarios de Mi presupuesto',
+  texto:
+    'Las personas registradas en Mi presupuesto. Sus movimientos y recordatorios son privados y no se ven aquí.',
+  nombre: 'usuario',
+  llave: 'id',
+  orden: '-date_created',
+  leer: [
+    'id',
+    'date_created',
+    'estado',
+    'nombre',
+    'apellido',
+    'tipo_documento',
+    'documento',
+    'correo',
+    'confirmado_en',
+    'ultimo_ingreso',
+    'autorizacion',
+  ],
+  crear: false,
+  buscar: ['nombre', 'apellido', 'documento', 'correo'],
+  estado: {
+    campo: 'estado',
+    opciones: opciones([
+      ['activo', 'Activo'],
+      ['pendiente', 'Sin confirmar el correo'],
+      ['bloqueado', 'Bloqueado'],
+    ]),
+  },
+  tituloRegistro: (r) =>
+    [r['nombre'], r['apellido']].filter(Boolean).join(' ') || 'Usuario',
+  columnas: [
+    { campo: 'date_created', etiqueta: 'Registro', como: 'fecha' },
+    { campo: 'nombre', etiqueta: 'Nombre' },
+    { campo: 'apellido', etiqueta: 'Apellido' },
+    { campo: 'tipo_documento', etiqueta: 'Tipo' },
+    { campo: 'documento', etiqueta: 'Documento' },
+    { campo: 'correo', etiqueta: 'Correo' },
+    { campo: 'estado', etiqueta: 'Estado', como: 'estado' },
+  ],
+  campos: [
+    {
+      campo: 'date_created',
+      etiqueta: 'Se registró',
+      tipo: 'fecha',
+      soloLectura: true,
+    },
+    {
+      campo: 'estado',
+      etiqueta: 'Estado',
+      tipo: 'opciones',
+      ayuda: 'Bloqueado: no puede entrar ni recibe recordatorios.',
+      opciones: opciones([
+        ['activo', 'Activo'],
+        ['pendiente', 'Sin confirmar el correo'],
+        ['bloqueado', 'Bloqueado'],
+      ]),
+    },
+    { campo: 'nombre', etiqueta: 'Nombre', tipo: 'texto', obligatorio: true },
+    {
+      campo: 'apellido',
+      etiqueta: 'Apellido',
+      tipo: 'texto',
+      obligatorio: true,
+    },
+    {
+      campo: 'tipo_documento',
+      etiqueta: 'Tipo de documento',
+      tipo: 'opciones',
+      opciones: TIPOS_DOCUMENTO,
+    },
+    { campo: 'documento', etiqueta: 'Documento', tipo: 'texto' },
+    { campo: 'correo', etiqueta: 'Correo', tipo: 'correo', soloLectura: true },
+    {
+      campo: 'confirmado_en',
+      etiqueta: 'Confirmó el correo',
+      tipo: 'fecha',
+      soloLectura: true,
+    },
+    {
+      campo: 'ultimo_ingreso',
+      etiqueta: 'Último ingreso',
+      tipo: 'fecha',
+      soloLectura: true,
+    },
+    {
+      campo: 'autorizacion',
+      etiqueta: 'Prueba de la autorización',
+      tipo: 'json',
+      soloLectura: true,
+      ancho: true,
+    },
+  ],
+};

@@ -12,6 +12,7 @@ import {
 } from '../servidor/asesores.mjs';
 import { rutasProspectos } from '../servidor/prospectos.mjs';
 import { rutasFinancieros } from '../servidor/financieros.mjs';
+import { rutasPresupuesto } from '../servidor/presupuesto.mjs';
 import { rutasTasas } from '../servidor/tasas.mjs';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -74,6 +75,12 @@ rutasSolicitudesAliados(app);
  * CUIF de la Superfinanciera y los análisis y PDF de Directus.
  */
 rutasFinancieros(app);
+
+/**
+ * /api/presupuesto/*: cuentas de Mi presupuesto, sus movimientos y sus
+ * recordatorios de pago (que se revisan cada hora y llegan por correo).
+ */
+rutasPresupuesto(app);
 
 /**
  * Serve static files from /browser

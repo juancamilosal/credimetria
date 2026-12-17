@@ -1,9 +1,4 @@
 <div class="wrap pagina">
-  <p class="etq etq-aviso previa" role="note">
-    Vista previa: todavía no se crean cuentas. Entra con cualquier correo para
-    ver un presupuesto de ejemplo.
-  </p>
-
   <div class="rejilla">
     <section class="presenta" aria-labelledby="tituloPresupuesto">
       <span class="etq etq-marca">Gratis</span>
@@ -78,7 +73,35 @@
         }
       </div>
 
-      <button class="btn btn-principal" type="submit">Entrar</button>
+      <a class="olvide" routerLink="/mi-presupuesto/olvide"
+        >¿Olvidaste tu contraseña?</a
+      >
+
+      @if (error(); as e) {
+        <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+      }
+      @if (pendiente()) {
+        <div class="mp-aviso" role="alert">
+          @if (reenviado()) {
+            <p>
+              Te volvimos a mandar el enlace. Revisa tu correo (también en no
+              deseado o promociones).
+            </p>
+          } @else {
+            <p>
+              Todavía no has confirmado tu correo. Abre el enlace que te
+              mandamos al registrarte.
+            </p>
+            <button class="btn-texto" type="button" (click)="reenviar()">
+              Mandarme el enlace otra vez
+            </button>
+          }
+        </div>
+      }
+
+      <button class="btn btn-principal" type="submit" [disabled]="enviando()">
+        {{ enviando() ? "Entrando…" : "Entrar" }}
+      </button>
 
       <p class="registro">
         ¿No tienes cuenta?

@@ -25,12 +25,7 @@
         <p class="nota">
           ¿No te llegó? Revisa en correo no deseado o promociones.
         </p>
-        <p class="etq etq-aviso previa" role="note">
-          Vista previa: no se creó la cuenta ni se envió el correo.
-        </p>
-        <a class="btn btn-principal" routerLink="/mi-presupuesto/panel"
-          >Ver el presupuesto de ejemplo</a
-        >
+        <a class="btn btn-borde" routerLink="/mi-presupuesto">Ir a entrar</a>
       </div>
     } @else {
       <form [formGroup]="form" (ngSubmit)="registrar()" novalidate>
@@ -39,9 +34,6 @@
           <p class="muted">
             Es gratis. Con tu cuenta organizas tu presupuesto por mes y año y
             ves cuánto te renta tu dinero cada día.
-          </p>
-          <p class="etq etq-aviso previa" role="note">
-            Vista previa: todavía no se crean cuentas.
           </p>
         </div>
 
@@ -139,10 +131,9 @@
         <label class="autoriza">
           <input type="checkbox" formControlName="autoriza" />
           <span>
-            Autorizo a Credimetría a tratar mis datos para crear y manejar mi
-            cuenta, según la
+            {{ textoAutorizacion }}
             <a routerLink="/politica-de-datos" target="_blank"
-              >política de datos</a
+              >Ver la política de datos</a
             >.
           </span>
         </label>
@@ -152,7 +143,29 @@
           >
         }
 
-        <button class="btn btn-principal" type="submit">Crear mi cuenta</button>
+        <app-verificacion [(token)]="token" [(fallo)]="falloWidget" />
+        @if (falloWidget()) {
+          <p class="mp-aviso mp-aviso-error" role="alert">
+            No cargó la verificación anti-bots. Recarga la página.
+          </p>
+        }
+        @if (error(); as e) {
+          <p class="mp-aviso mp-aviso-error" role="alert">
+            {{ e }}
+            @if (existe()) {
+              <a routerLink="/mi-presupuesto">Entra</a> o
+              <a routerLink="/mi-presupuesto/olvide">recupera tu contraseña</a>.
+            }
+          </p>
+        }
+
+        <button
+          class="btn btn-principal"
+          type="submit"
+          [disabled]="enviando() || !token()"
+        >
+          {{ enviando() ? "Creando tu cuenta…" : "Crear mi cuenta" }}
+        </button>
 
         <p class="entrar">
           ¿Ya tienes cuenta? <a routerLink="/mi-presupuesto">Entra</a>

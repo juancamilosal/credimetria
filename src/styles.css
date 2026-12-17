@@ -306,6 +306,45 @@ button {
   color: var(--cm-error);
 }
 
+/* Avisos dentro de formularios (Mi presupuesto) */
+.mp-aviso {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--cm-r-campo);
+  background: var(--cm-aviso-100);
+  color: var(--cm-aviso-800);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mp-aviso p {
+  margin: 0;
+}
+
+.mp-aviso-error {
+  background: var(--cm-error-100);
+  color: var(--cm-error);
+}
+
+.mp-aviso-ok {
+  background: var(--cm-ahorro-100);
+  color: var(--cm-ahorro-700);
+}
+
+.btn-texto {
+  font: inherit;
+  font-weight: 700;
+  color: var(--cm-enlace);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 /* Tarjetas y secciones */
 .tarjeta {
   background: var(--cm-blanco);

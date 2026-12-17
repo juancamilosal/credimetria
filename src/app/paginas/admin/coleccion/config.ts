@@ -56,6 +56,8 @@ export interface ConfigColeccion {
   /** Llave de texto que se escribe al crear (asesores). */
   llaveManual?: boolean;
   orden: string;
+  /** Campos que se piden a Directus (por defecto, todos). */
+  leer?: string[];
   columnas: ColumnaAdmin[];
   campos: CampoAdmin[];
   /** Campos donde busca el buscador. */

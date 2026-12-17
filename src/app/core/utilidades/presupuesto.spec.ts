@@ -5,6 +5,8 @@ import {
   rendimientoDelDia,
   resumenMes,
   tasaDiaria,
+  siguientePago,
+  diasEntre,
 } from './presupuesto';
 
 const mov = (
@@ -95,5 +97,30 @@ describe('presupuesto', () => {
   it('lo que renta hoy un saldo', () => {
     expect(rendimientoDelDia(10_000_000, 8.25)).toBeCloseTo(2172.1, 1);
     expect(rendimientoDelDia(-5, 8.25)).toBe(0);
+  });
+});
+
+describe('siguientePago', () => {
+  it('cuenta igual que el servidor', () => {
+    expect(siguientePago('2026-12-20', 'mensual', '2026-12-17')).toBe(
+      '2026-12-20',
+    );
+    expect(siguientePago('2026-01-31', 'mensual', '2026-02-10')).toBe(
+      '2026-02-28',
+    );
+    expect(siguientePago('2026-01-31', 'mensual', '2026-03-01')).toBe(
+      '2026-03-31',
+    );
+    expect(siguientePago('2026-12-01', 'semanal', '2026-12-17')).toBe(
+      '2026-12-22',
+    );
+    expect(siguientePago('2026-12-01', 'quincenal', '2026-12-17')).toBe(
+      '2026-12-31',
+    );
+    expect(siguientePago('2025-03-10', 'anual', '2026-12-17')).toBe(
+      '2027-03-10',
+    );
+    expect(siguientePago('2026-12-01', 'una_vez', '2026-12-17')).toBeNull();
+    expect(diasEntre('2026-12-17', '2026-12-20')).toBe(3);
   });
 });

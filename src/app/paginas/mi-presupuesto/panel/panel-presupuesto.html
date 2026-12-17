@@ -1,262 +1,286 @@
 <div class="wrap pagina">
-  <p class="etq etq-aviso previa" role="note">
-    Vista previa con datos de ejemplo: lo que anotes o borres no se guarda.
-  </p>
+  <app-nav-presupuesto />
 
-  <header class="encabezado">
-    <div>
-      <h1>Mi presupuesto</h1>
-      <p class="muted">Hola, Laura. Así va tu dinero.</p>
+  @if (cargando()) {
+    <p class="muted" role="status">Cargando tu presupuesto…</p>
+  } @else if (errorCarga()) {
+    <div class="mp-aviso mp-aviso-error" role="alert">
+      <p>No pudimos cargar tu presupuesto.</p>
+      <button class="btn-texto" type="button" (click)="cargar()">
+        Intentar de nuevo
+      </button>
     </div>
-    <a class="btn btn-borde salir" routerLink="/mi-presupuesto">Salir</a>
-  </header>
-
-  <!-- Hoy y la tasa -->
-  <section class="hoy" aria-label="Tu dinero hoy">
-    <div class="hoy-dato">
-      <span class="hoy-etq">Tienes hoy</span>
-      <span class="cifra hoy-valor">{{ hoyResumen().saldo | pesos }}</span>
-    </div>
-    <div class="hoy-dato">
-      <span class="hoy-etq">Te renta al día</span>
-      <span class="cifra hoy-valor">+{{ hoyResumen().alDia | pesos }}</span>
-      <span class="hoy-nota"
-        >≈ {{ hoyResumen().alDia * 30 | pesos }} al mes</span
-      >
-    </div>
-    <div class="campo tasa">
-      <label for="ppTasa">Tasa E.A. de tu cuenta</label>
-      <div class="con-sufijo">
-        <input
-          id="ppTasa"
-          inputmode="decimal"
-          [ngModel]="tasaTexto()"
-          (ngModelChange)="cambiarTasa($event)"
-        />
-        <span aria-hidden="true">%</span>
+  } @else {
+    <!-- Hoy y la tasa -->
+    <section class="hoy" aria-label="Tu dinero hoy">
+      <div class="hoy-dato">
+        <span class="hoy-etq">Tienes hoy</span>
+        <span class="cifra hoy-valor">{{ hoyResumen().saldo | pesos }}</span>
       </div>
-      <span class="hoy-nota">La de tu cuenta de ahorros o bolsillo.</span>
-    </div>
-  </section>
-
-  <!-- Mes y año -->
-  <nav class="periodo" aria-label="Elegir mes">
-    <button
-      class="btn-icono"
-      type="button"
-      aria-label="Mes anterior"
-      (click)="moverMes(-1)"
-    >
-      ‹
-    </button>
-    <label class="visualmente-oculto" for="ppMes">Mes</label>
-    <select id="ppMes" [ngModel]="mes()" (ngModelChange)="mes.set(+$event)">
-      @for (m of meses; track m; let i = $index) {
-        <option [value]="i + 1">{{ m }}</option>
-      }
-    </select>
-    <label class="visualmente-oculto" for="ppAnio">Año</label>
-    <select id="ppAnio" [ngModel]="anio()" (ngModelChange)="anio.set(+$event)">
-      @for (a of anios(); track a) {
-        <option [value]="a">{{ a }}</option>
-      }
-    </select>
-    <button
-      class="btn-icono"
-      type="button"
-      aria-label="Mes siguiente"
-      [disabled]="esMesActual()"
-      (click)="moverMes(1)"
-    >
-      ›
-    </button>
-  </nav>
-
-  <!-- Resumen del mes -->
-  <section class="resumen" aria-label="Resumen del mes">
-    <div class="dato">
-      <span class="etq-dato">Empezaste con</span>
-      <span class="cifra">{{ resumen().saldoInicial | pesos }}</span>
-    </div>
-    <div class="dato entra">
-      <span class="etq-dato">Entró</span>
-      <span class="cifra">+{{ resumen().ingresos | pesos }}</span>
-    </div>
-    <div class="dato sale">
-      <span class="etq-dato">Salió</span>
-      <span class="cifra">−{{ resumen().retiros | pesos }}</span>
-    </div>
-    <div class="dato renta">
-      <span class="etq-dato">Te rentó</span>
-      <span class="cifra">+{{ resumen().rendimientos | pesos }}</span>
-    </div>
-    <div class="dato final">
-      <span class="etq-dato">{{
-        esMesActual() ? "Tienes" : "Terminaste con"
-      }}</span>
-      <span class="cifra">{{ resumen().saldoFinal | pesos }}</span>
-    </div>
-  </section>
-
-  <div class="cuerpo">
-    <!-- Nuevo movimiento -->
-    <form
-      class="nuevo"
-      (ngSubmit)="agregar()"
-      novalidate
-      aria-labelledby="tituloNuevo"
-    >
-      <h2 id="tituloNuevo">Anotar movimiento</h2>
-
-      <div class="tipos" role="radiogroup" aria-label="Tipo de movimiento">
-        <button
-          type="button"
-          role="radio"
-          class="tipo"
-          [class.activo]="tipo() === 'ingreso'"
-          [attr.aria-checked]="tipo() === 'ingreso'"
-          (click)="tipo.set('ingreso')"
+      <div class="hoy-dato">
+        <span class="hoy-etq">Te renta al día</span>
+        <span class="cifra hoy-valor">+{{ hoyResumen().alDia | pesos }}</span>
+        <span class="hoy-nota"
+          >≈ {{ hoyResumen().alDia * 30 | pesos }} al mes</span
         >
-          + Ingreso
-        </button>
-        <button
-          type="button"
-          role="radio"
-          class="tipo"
-          [class.activo]="tipo() === 'retiro'"
-          [attr.aria-checked]="tipo() === 'retiro'"
-          (click)="tipo.set('retiro')"
-        >
-          − Retiro o gasto
-        </button>
       </div>
-
-      <div class="campo">
-        <label for="ppMonto">Valor</label>
-        <input
-          id="ppMonto"
-          appMoneda
-          inputmode="decimal"
-          name="monto"
-          placeholder="$0"
-          [ngModel]="monto()"
-          (ngModelChange)="monto.set($event)"
-          [attr.aria-invalid]="intento() && !montoValido()"
-        />
-        @if (intento() && !montoValido()) {
-          <span class="error">Escribe el valor.</span>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="ppConcepto">Concepto</label>
-        <input
-          id="ppConcepto"
-          name="concepto"
-          maxlength="80"
-          list="ppConceptos"
-          [placeholder]="tipo() === 'ingreso' ? 'Ej.: Salario' : 'Ej.: Mercado'"
-          [ngModel]="concepto()"
-          (ngModelChange)="concepto.set($event)"
-          [attr.aria-invalid]="intento() && !conceptoValido()"
-        />
-        <datalist id="ppConceptos">
-          @for (c of sugeridos[tipo()]; track c) {
-            <option [value]="c"></option>
-          }
-        </datalist>
-        @if (intento() && !conceptoValido()) {
-          <span class="error">Escribe el concepto.</span>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="ppFecha">Fecha</label>
-        <input
-          id="ppFecha"
-          type="date"
-          name="fecha"
-          [max]="hoy"
-          [ngModel]="fecha()"
-          (ngModelChange)="fecha.set($event)"
-          [attr.aria-invalid]="intento() && !fechaValida()"
-        />
-        @if (intento() && !fechaValida()) {
-          <span class="error">Elige una fecha de hoy o antes.</span>
-        }
-      </div>
-
-      <button class="btn btn-principal" type="submit">Anotar</button>
-    </form>
-
-    <!-- Días del mes -->
-    <section class="dias" aria-labelledby="tituloDias">
-      <div class="dias-cabeza">
-        <h2 id="tituloDias">{{ meses[mes() - 1] }} {{ anio() }}</h2>
-        <label class="interruptor">
+      <div class="campo tasa">
+        <label for="ppTasa">Tasa E.A. de tu cuenta</label>
+        <div class="con-sufijo">
           <input
-            type="checkbox"
-            [ngModel]="todosLosDias()"
-            (ngModelChange)="todosLosDias.set($event)"
+            id="ppTasa"
+            inputmode="decimal"
+            [ngModel]="tasaTexto()"
+            (ngModelChange)="cambiarTasa($event)"
           />
-          Ver también los días sin movimientos
-        </label>
+          <span aria-hidden="true">%</span>
+        </div>
+        <span class="hoy-nota">
+          {{
+            tasaGuardada()
+              ? "Guardada."
+              : "La de tu cuenta de ahorros o bolsillo."
+          }}
+        </span>
       </div>
-
-      @for (d of dias(); track d.fecha) {
-        <article class="dia">
-          <header class="dia-cabeza">
-            <h3>{{ nombreDia(d.fecha) }}</h3>
-            <span class="dia-renta cifra" title="Lo que rentó tu dinero ese día"
-              >+{{ d.rendimiento | pesos }} de rendimiento</span
-            >
-          </header>
-          @if (d.movimientos.length) {
-            <ul class="movs">
-              @for (m of d.movimientos; track m.id) {
-                <li class="mov">
-                  <span
-                    class="mov-icono"
-                    [class.ingreso]="m.tipo === 'ingreso'"
-                    aria-hidden="true"
-                  >
-                    {{ m.tipo === "ingreso" ? "+" : "−" }}
-                  </span>
-                  <span class="mov-concepto">{{ m.concepto }}</span>
-                  <span
-                    class="mov-monto cifra"
-                    [class.ingreso]="m.tipo === 'ingreso'"
-                    >{{ m.tipo === "ingreso" ? "+" : "−"
-                    }}{{ m.monto | pesos }}</span
-                  >
-                  <button
-                    class="borrar"
-                    type="button"
-                    [attr.aria-label]="'Borrar ' + m.concepto"
-                    title="Borrar"
-                    (click)="borrar(m.id)"
-                  >
-                    ×
-                  </button>
-                </li>
-              }
-            </ul>
-          } @else {
-            <p class="nota sin-movs">Sin movimientos.</p>
-          }
-          <footer class="dia-saldo">
-            <span class="muted">Saldo al cerrar el día</span>
-            <span class="cifra">{{ d.saldo | pesos }}</span>
-          </footer>
-        </article>
-      } @empty {
-        <p class="vacio muted">
-          No hay movimientos en {{ meses[mes() - 1].toLowerCase() }} de
-          {{ anio() }}.
-        </p>
-      }
     </section>
-  </div>
+
+    <!-- Mes y año -->
+    <nav class="periodo" aria-label="Elegir mes">
+      <button
+        class="btn-icono"
+        type="button"
+        aria-label="Mes anterior"
+        (click)="moverMes(-1)"
+      >
+        ‹
+      </button>
+      <label class="visualmente-oculto" for="ppMes">Mes</label>
+      <select id="ppMes" [ngModel]="mes()" (ngModelChange)="mes.set(+$event)">
+        @for (m of meses; track m; let i = $index) {
+          <option [value]="i + 1">{{ m }}</option>
+        }
+      </select>
+      <label class="visualmente-oculto" for="ppAnio">Año</label>
+      <select
+        id="ppAnio"
+        [ngModel]="anio()"
+        (ngModelChange)="anio.set(+$event)"
+      >
+        @for (a of anios(); track a) {
+          <option [value]="a">{{ a }}</option>
+        }
+      </select>
+      <button
+        class="btn-icono"
+        type="button"
+        aria-label="Mes siguiente"
+        [disabled]="esMesActual()"
+        (click)="moverMes(1)"
+      >
+        ›
+      </button>
+    </nav>
+
+    <!-- Resumen del mes -->
+    <section class="resumen" aria-label="Resumen del mes">
+      <div class="dato">
+        <span class="etq-dato">Empezaste con</span>
+        <span class="cifra">{{ resumen().saldoInicial | pesos }}</span>
+      </div>
+      <div class="dato entra">
+        <span class="etq-dato">Entró</span>
+        <span class="cifra">+{{ resumen().ingresos | pesos }}</span>
+      </div>
+      <div class="dato sale">
+        <span class="etq-dato">Salió</span>
+        <span class="cifra">−{{ resumen().retiros | pesos }}</span>
+      </div>
+      <div class="dato renta">
+        <span class="etq-dato">Te rentó</span>
+        <span class="cifra">+{{ resumen().rendimientos | pesos }}</span>
+      </div>
+      <div class="dato final">
+        <span class="etq-dato">{{
+          esMesActual() ? "Tienes" : "Terminaste con"
+        }}</span>
+        <span class="cifra">{{ resumen().saldoFinal | pesos }}</span>
+      </div>
+    </section>
+
+    <div class="cuerpo">
+      <!-- Nuevo movimiento -->
+      <form
+        class="nuevo"
+        (ngSubmit)="agregar()"
+        novalidate
+        aria-labelledby="tituloNuevo"
+      >
+        <h2 id="tituloNuevo">Anotar movimiento</h2>
+
+        <div class="tipos" role="radiogroup" aria-label="Tipo de movimiento">
+          <button
+            type="button"
+            role="radio"
+            class="tipo"
+            [class.activo]="tipo() === 'ingreso'"
+            [attr.aria-checked]="tipo() === 'ingreso'"
+            (click)="tipo.set('ingreso')"
+          >
+            + Ingreso
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="tipo"
+            [class.activo]="tipo() === 'retiro'"
+            [attr.aria-checked]="tipo() === 'retiro'"
+            (click)="tipo.set('retiro')"
+          >
+            − Retiro o gasto
+          </button>
+        </div>
+
+        <div class="campo">
+          <label for="ppMonto">Valor</label>
+          <input
+            id="ppMonto"
+            appMoneda
+            inputmode="decimal"
+            name="monto"
+            placeholder="$0"
+            [ngModel]="monto()"
+            (ngModelChange)="monto.set($event)"
+            [attr.aria-invalid]="intento() && !montoValido()"
+          />
+          @if (intento() && !montoValido()) {
+            <span class="error">Escribe el valor.</span>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="ppConcepto">Concepto</label>
+          <input
+            id="ppConcepto"
+            name="concepto"
+            maxlength="80"
+            list="ppConceptos"
+            [placeholder]="
+              tipo() === 'ingreso' ? 'Ej.: Salario' : 'Ej.: Mercado'
+            "
+            [ngModel]="concepto()"
+            (ngModelChange)="concepto.set($event)"
+            [attr.aria-invalid]="intento() && !conceptoValido()"
+          />
+          <datalist id="ppConceptos">
+            @for (c of sugeridos[tipo()]; track c) {
+              <option [value]="c"></option>
+            }
+          </datalist>
+          @if (intento() && !conceptoValido()) {
+            <span class="error">Escribe el concepto.</span>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="ppFecha">Fecha</label>
+          <input
+            id="ppFecha"
+            type="date"
+            name="fecha"
+            [max]="hoy"
+            [ngModel]="fecha()"
+            (ngModelChange)="fecha.set($event)"
+            [attr.aria-invalid]="intento() && !fechaValida()"
+          />
+          @if (intento() && !fechaValida()) {
+            <span class="error">Elige una fecha de hoy o antes.</span>
+          }
+        </div>
+
+        @if (errorGuardar(); as e) {
+          <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+        }
+        <button
+          class="btn btn-principal"
+          type="submit"
+          [disabled]="guardando()"
+        >
+          {{ guardando() ? "Guardando…" : "Anotar" }}
+        </button>
+      </form>
+
+      <!-- Días del mes -->
+      <section class="dias" aria-labelledby="tituloDias">
+        <div class="dias-cabeza">
+          <h2 id="tituloDias">{{ meses[mes() - 1] }} {{ anio() }}</h2>
+          <label class="interruptor">
+            <input
+              type="checkbox"
+              [ngModel]="todosLosDias()"
+              (ngModelChange)="todosLosDias.set($event)"
+            />
+            Ver también los días sin movimientos
+          </label>
+        </div>
+
+        @for (d of dias(); track d.fecha) {
+          <article class="dia">
+            <header class="dia-cabeza">
+              <h3>{{ nombreDia(d.fecha) }}</h3>
+              <span
+                class="dia-renta cifra"
+                title="Lo que rentó tu dinero ese día"
+                >+{{ d.rendimiento | pesos }} de rendimiento</span
+              >
+            </header>
+            @if (d.movimientos.length) {
+              <ul class="movs">
+                @for (m of d.movimientos; track m.id) {
+                  <li class="mov">
+                    <span
+                      class="mov-icono"
+                      [class.ingreso]="m.tipo === 'ingreso'"
+                      aria-hidden="true"
+                    >
+                      {{ m.tipo === "ingreso" ? "+" : "−" }}
+                    </span>
+                    <span class="mov-concepto">{{ m.concepto }}</span>
+                    <span
+                      class="mov-monto cifra"
+                      [class.ingreso]="m.tipo === 'ingreso'"
+                      >{{ m.tipo === "ingreso" ? "+" : "−"
+                      }}{{ m.monto | pesos }}</span
+                    >
+                    <button
+                      class="borrar"
+                      type="button"
+                      [attr.aria-label]="'Borrar ' + m.concepto"
+                      title="Borrar"
+                      (click)="borrar(m)"
+                    >
+                      ×
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="nota sin-movs">Sin movimientos.</p>
+            }
+            <footer class="dia-saldo">
+              <span class="muted">Saldo al cerrar el día</span>
+              <span class="cifra">{{ d.saldo | pesos }}</span>
+            </footer>
+          </article>
+        } @empty {
+          <p class="vacio muted">
+            No hay movimientos en {{ meses[mes() - 1].toLowerCase() }} de
+            {{ anio() }}.
+          </p>
+        }
+      </section>
+    </div>
+  }
 
   <p class="nota explica">
     El rendimiento se calcula cada día sobre el saldo con que cierra el día, con

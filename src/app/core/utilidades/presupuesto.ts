@@ -172,3 +172,49 @@ export const TIPOS_DOCUMENTO = [
   { id: 'PPT', texto: 'Permiso por Protección Temporal (PPT)' },
   { id: 'PA', texto: 'Pasaporte' },
 ];
+
+const PASO_RECORDATORIO: Record<string, [number, number]> = {
+  semanal: [7, 0],
+  quincenal: [15, 0],
+  mensual: [0, 1],
+  bimestral: [0, 2],
+  trimestral: [0, 3],
+  semestral: [0, 6],
+  anual: [0, 12],
+};
+
+function sumarMeses(fecha: string, n: number): string {
+  const [a, m, d] = fecha.split('-').map(Number);
+  const fin = new Date(Date.UTC(a, m - 1 + n + 1, 0)).getUTCDate();
+  return aFecha(Date.UTC(a, m - 1 + n, Math.min(d, fin)));
+}
+
+/**
+ * La primera fecha de pago en `desde` o después (la misma cuenta que hace
+ * el servidor en servidor/presupuesto.mjs). Una sola vez: la fecha, o null
+ * si ya pasó.
+ */
+export function siguientePago(
+  inicio: string,
+  frecuencia: string,
+  desde: string,
+): string | null {
+  if (inicio >= desde) return inicio;
+  const paso = PASO_RECORDATORIO[frecuencia];
+  if (!paso) return null;
+  const [dias, meses] = paso;
+  if (dias) {
+    const saltos = Math.ceil((aMs(desde) - aMs(inicio)) / (dias * MS_DIA));
+    return aFecha(aMs(inicio) + saltos * dias * MS_DIA);
+  }
+  const [a0, m0] = inicio.split('-').map(Number);
+  const [a1, m1] = desde.split('-').map(Number);
+  let n = Math.max(0, Math.floor(((a1 - a0) * 12 + (m1 - m0)) / meses));
+  let f = sumarMeses(inicio, n * meses);
+  while (f < desde) f = sumarMeses(inicio, ++n * meses);
+  return f;
+}
+
+/** Días entre dos fechas AAAA-MM-DD (b − a). */
+export const diasEntre = (a: string, b: string): number =>
+  Math.round((aMs(b) - aMs(a)) / MS_DIA);

@@ -1,0 +1,617 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import express from "express";
+import {
+  COOKIE,
+  avisoPendiente,
+  cifrarClave,
+  claveCorrecta,
+  correoRecordatorio,
+  firmarSesion,
+  leerSesion,
+  limpiarSinConfirmar,
+  revisarRecordatorios,
+  rutasPresupuesto,
+  siguientePago,
+  validarRecordatorio,
+} from "../presupuesto.mjs";
+
+const SECRETO = "s".repeat(40);
+
+/** Almacén en memoria con la misma forma que el de Directus. */
+function almacenMemoria() {
+  const U = new Map();
+  const M = new Map();
+  const R = new Map();
+  let n = 0;
+  const id = () => `id-${++n}`;
+  const de = (mapa, usuario) =>
+    [...mapa.values()].filter((x) => x.usuario === usuario);
+  return {
+    U,
+    M,
+    R,
+    usuarioPorCorreo: async (c) =>
+      [...U.values()].find((u) => u.correo === c) ?? null,
+    usuarioPorDocumento: async (t, d) =>
+      [...U.values()].find(
+        (u) => u.tipo_documento === t && u.documento === d,
+      ) ?? null,
+    usuarioPorToken: async (h) =>
+      [...U.values()].find((u) => u.token_hash === h) ?? null,
+    usuario: async (i) => (U.has(i) ? { ...U.get(i) } : null),
+    crearUsuario: async (d) => {
+      const u = { id: id(), date_created: new Date().toISOString(), ...d };
+      U.set(u.id, u);
+      return { ...u };
+    },
+    cambiarUsuario: async (i, d) => Object.assign(U.get(i), d),
+    borrarUsuario: async (i) => {
+      U.delete(i);
+      for (const m of de(M, i)) M.delete(m.id);
+      for (const r of de(R, i)) R.delete(r.id);
+    },
+    movimientos: async (u) => de(M, u),
+    contarMovimientos: async (u) => de(M, u).length,
+    crearMovimiento: async (d) => {
+      const m = { id: id(), ...d };
+      M.set(m.id, m);
+      return m;
+    },
+    movimientoDe: async (u, i) => (M.get(i)?.usuario === u ? M.get(i) : null),
+    cambiarMovimiento: async (i, d) => Object.assign(M.get(i), d),
+    borrarMovimiento: async (i) => M.delete(i),
+    recordatorios: async (u) => de(R, u),
+    recordatorioDe: async (u, i) => (R.get(i)?.usuario === u ? R.get(i) : null),
+    crearRecordatorio: async (d) => {
+      const r = { id: id(), avisado_para: null, avisado_dia_para: null, ...d };
+      R.set(r.id, r);
+      return r;
+    },
+    cambiarRecordatorio: async (i, d) => Object.assign(R.get(i), d),
+    borrarRecordatorio: async (i) => R.delete(i),
+    borrarSinConfirmar: async (fecha) => {
+      let n = 0;
+      for (const u of [...U.values()]) {
+        if (u.estado === "pendiente" && (u.date_created ?? "") < fecha) {
+          U.delete(u.id);
+          n++;
+        }
+      }
+      return n;
+    },
+    recordatoriosActivos: async () =>
+      [...R.values()]
+        .filter((r) => r.activo && U.get(r.usuario)?.estado === "activo")
+        .map((r) => ({ ...r, usuario: U.get(r.usuario) })),
+  };
+}
+
+async function servidor(opciones = {}) {
+  const almacen = almacenMemoria();
+  const correos = [];
+  const app = express();
+  rutasPresupuesto(app, {
+    almacen,
+    mandar: async (c) => correos.push(c),
+    verificar: async (t) => t === "token-bueno",
+    secreto: SECRETO,
+    token: "x",
+    revisarCada: 0,
+    ...opciones,
+  });
+  const srv = app.listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}/api/presupuesto`;
+  let cookie = "";
+  const pedir = async (metodo, ruta, cuerpo) => {
+    const r = await fetch(base + ruta, {
+      method: metodo,
+      headers: {
+        ...(cuerpo ? { "Content-Type": "application/json" } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+    });
+    const puesta = r.headers.get("set-cookie");
+    if (puesta)
+      cookie = puesta.split(";")[0].endsWith("=") ? "" : puesta.split(";")[0];
+    return { status: r.status, datos: await r.json().catch(() => null) };
+  };
+  return {
+    almacen,
+    correos,
+    pedir,
+    base,
+    olvidarCookie: () => (cookie = ""),
+    cerrar: () => srv.close(),
+  };
+}
+
+const registro = (extra = {}) => ({
+  nombre: "Laura",
+  apellido: "Gómez",
+  tipoDocumento: "CC",
+  documento: "1.020.304.050",
+  correo: "Laura@Correo.com",
+  clave: "clave-segura",
+  autorizacion: { texto: "Autorizo…", versionPolitica: "2026-12-17" },
+  turnstileToken: "token-bueno",
+  ...extra,
+});
+
+/** El token del enlace del último correo. */
+const tokenDel = (correo) => correo.text.match(/token=([\w-]+)/)[1];
+
+test("contraseñas con scrypt", async () => {
+  const h = await cifrarClave("clave-segura");
+  assert.match(h, /^scrypt\$/);
+  assert.equal(await claveCorrecta("clave-segura", h), true);
+  assert.equal(await claveCorrecta("otra", h), false);
+  assert.equal(await claveCorrecta("x", "basura"), false);
+});
+
+test("sesión firmada: vence y no se puede cambiar", () => {
+  const v = firmarSesion({ u: "a", s: 1, v: Date.now() + 1000 }, SECRETO);
+  assert.equal(leerSesion(v, SECRETO).u, "a");
+  assert.equal(leerSesion(v, "otro".repeat(10)), null);
+  const [cuerpo, firma] = v.split(".");
+  const falso = Buffer.from(
+    JSON.stringify({ u: "b", s: 1, v: Date.now() + 1000 }),
+  ).toString("base64url");
+  assert.equal(leerSesion(`${falso}.${firma}`, SECRETO), null);
+  assert.equal(
+    leerSesion(`${cuerpo}.${firma}`, SECRETO, Date.now() + 5000),
+    null,
+  );
+});
+
+test("siguiente pago según la frecuencia", () => {
+  assert.equal(
+    siguientePago("2026-12-20", "mensual", "2026-12-17"),
+    "2026-12-20",
+  );
+  assert.equal(
+    siguientePago("2026-01-31", "mensual", "2026-02-10"),
+    "2026-02-28",
+  );
+  assert.equal(
+    siguientePago("2026-01-31", "mensual", "2026-03-01"),
+    "2026-03-31",
+  );
+  assert.equal(
+    siguientePago("2026-12-01", "semanal", "2026-12-17"),
+    "2026-12-22",
+  );
+  assert.equal(
+    siguientePago("2026-12-01", "quincenal", "2026-12-17"),
+    "2026-12-31",
+  );
+  assert.equal(
+    siguientePago("2025-03-10", "anual", "2026-12-17"),
+    "2027-03-10",
+  );
+  assert.equal(
+    siguientePago("2026-10-05", "trimestral", "2026-12-17"),
+    "2027-01-05",
+  );
+  assert.equal(siguientePago("2026-12-01", "una_vez", "2026-12-17"), null);
+});
+
+test("qué aviso toca hoy", () => {
+  const r = {
+    activo: true,
+    fecha_inicio: "2026-01-20",
+    frecuencia: "mensual",
+    dias_antes: 3,
+    avisar_el_dia: true,
+    avisado_para: null,
+    avisado_dia_para: null,
+  };
+  assert.equal(avisoPendiente(r, "2026-12-16"), null);
+  assert.deepEqual(avisoPendiente(r, "2026-12-17"), {
+    pago: "2026-12-20",
+    cual: "antes",
+  });
+  assert.equal(
+    avisoPendiente({ ...r, avisado_para: "2026-12-20" }, "2026-12-18"),
+    null,
+  );
+  assert.deepEqual(
+    avisoPendiente({ ...r, avisado_para: "2026-12-20" }, "2026-12-20"),
+    {
+      pago: "2026-12-20",
+      cual: "dia",
+    },
+  );
+  assert.equal(
+    avisoPendiente(
+      { ...r, avisado_para: "2026-12-20", avisado_dia_para: "2026-12-20" },
+      "2026-12-20",
+    ),
+    null,
+  );
+  assert.equal(avisoPendiente({ ...r, activo: false }, "2026-12-17"), null);
+});
+
+test("valida los recordatorios", () => {
+  const bien = {
+    titulo: "Cuota carro",
+    tipo: "credito",
+    monto: 850000,
+    frecuencia: "mensual",
+    fechaInicio: "2026-12-20",
+    diasAntes: 3,
+  };
+  assert.ok(validarRecordatorio(bien).recordatorio);
+  assert.equal(validarRecordatorio({ ...bien, tipo: "x" }).error, "tipo");
+  assert.equal(
+    validarRecordatorio({ ...bien, diasAntes: 40 }).error,
+    "diasAntes",
+  );
+  assert.equal(
+    validarRecordatorio({ ...bien, fechaInicio: "2026-02-30" }).error,
+    "fechaInicio",
+  );
+  assert.equal(
+    validarRecordatorio({ ...bien, monto: "" }).recordatorio.monto,
+    null,
+  );
+});
+
+test("registro, confirmación, entrar y salir", async () => {
+  const s = await servidor();
+  try {
+    assert.equal(
+      (await s.pedir("POST", "/registro", registro({ turnstileToken: "malo" })))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await s.pedir("POST", "/registro", registro({ documento: "12" }))).datos
+        .error,
+      "documento",
+    );
+
+    const r = await s.pedir("POST", "/registro", registro());
+    assert.equal(r.status, 201);
+    await new Promise((ok) => setTimeout(ok, 50));
+    const u = [...s.almacen.U.values()][0];
+    assert.equal(u.correo, "laura@correo.com");
+    assert.equal(u.documento, "1020304050");
+    assert.equal(u.estado, "pendiente");
+    assert.ok(!JSON.stringify(u).includes("clave-segura"));
+    assert.equal(s.correos.length, 1);
+    assert.match(s.correos[0].subject, /Confirma/);
+
+    // Sin confirmar no entra.
+    assert.equal(
+      (
+        await s.pedir("POST", "/entrar", {
+          correo: "laura@correo.com",
+          clave: "clave-segura",
+        })
+      ).datos.error,
+      "pendiente",
+    );
+    // Mismo documento con otro correo: ya existe.
+    assert.equal(
+      (
+        await s.pedir(
+          "POST",
+          "/registro",
+          registro({ correo: "otra@correo.com" }),
+        )
+      ).status,
+      409,
+    );
+
+    const c = await s.pedir("POST", "/confirmar", {
+      token: tokenDel(s.correos[0]),
+    });
+    assert.equal(c.status, 200);
+    assert.equal(c.datos.cuenta.nombre, "Laura");
+    assert.equal(u.estado, "activo");
+    // El enlace sirve una sola vez.
+    assert.equal(
+      (await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos[0]) }))
+        .status,
+      400,
+    );
+
+    assert.equal((await s.pedir("GET", "/yo")).status, 200);
+    await s.pedir("POST", "/salir");
+    assert.equal((await s.pedir("GET", "/yo")).status, 401);
+
+    assert.equal(
+      (
+        await s.pedir("POST", "/entrar", {
+          correo: "laura@correo.com",
+          clave: "mala-clave",
+        })
+      ).status,
+      401,
+    );
+    const e = await s.pedir("POST", "/entrar", {
+      correo: "LAURA@correo.com",
+      clave: "clave-segura",
+    });
+    assert.equal(e.status, 200);
+    assert.equal(
+      (await s.pedir("GET", "/yo")).datos.cuenta.correo,
+      "laura@correo.com",
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
+async function conCuenta(s) {
+  await s.pedir("POST", "/registro", registro());
+  await new Promise((ok) => setTimeout(ok, 50));
+  await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos.at(-1)) });
+}
+
+test("movimientos y tasa: cada quien ve solo lo suyo", async () => {
+  const s = await servidor();
+  try {
+    assert.equal((await s.pedir("GET", "/movimientos")).status, 401);
+    await conCuenta(s);
+    const m = await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-01",
+      tipo: "ingreso",
+      concepto: "Salario",
+      monto: 4200000,
+    });
+    assert.equal(m.status, 201);
+    assert.equal(
+      (
+        await s.pedir("POST", "/movimientos", {
+          fecha: "2999-01-01",
+          tipo: "ingreso",
+          concepto: "x",
+          monto: 1,
+        })
+      ).datos.error,
+      "fecha",
+    );
+    assert.equal(
+      (await s.pedir("GET", "/movimientos")).datos.movimientos.length,
+      1,
+    );
+    assert.equal((await s.pedir("PATCH", "/yo", { tasaEA: 8.25 })).status, 200);
+    assert.equal((await s.pedir("GET", "/yo")).datos.cuenta.tasaEA, 8.25);
+
+    // Otra persona no ve ni borra el movimiento.
+    s.olvidarCookie();
+    await s.pedir(
+      "POST",
+      "/registro",
+      registro({ correo: "pedro@correo.com", documento: "99887766" }),
+    );
+    await new Promise((ok) => setTimeout(ok, 50));
+    await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos.at(-1)) });
+    assert.equal(
+      (await s.pedir("GET", "/movimientos")).datos.movimientos.length,
+      0,
+    );
+    assert.equal(
+      (await s.pedir("DELETE", `/movimientos/${m.datos.movimiento.id}`)).status,
+      404,
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("recordatorios: crear, cambiar, borrar y mandar el aviso", async () => {
+  const s = await servidor();
+  try {
+    await conCuenta(s);
+    const nuevo = await s.pedir("POST", "/recordatorios", {
+      titulo: "Cuota del carro",
+      tipo: "credito",
+      monto: 850000,
+      frecuencia: "mensual",
+      fechaInicio: "2026-01-20",
+      diasAntes: 3,
+      avisarElDia: true,
+    });
+    assert.equal(nuevo.status, 201);
+    assert.equal(nuevo.datos.recordatorio.titulo, "Cuota del carro");
+
+    const antes = s.correos.length;
+    // 17 dic 2026 a las 9 a. m. de Colombia: faltan 3 días.
+    const nueve = new Date("2026-12-17T14:00:00Z");
+    assert.equal(
+      await revisarRecordatorios({
+        almacen: s.almacen,
+        mandar: async (c) => s.correos.push(c),
+        ahora: nueve,
+      }),
+      1,
+    );
+    assert.match(s.correos.at(-1).subject, /Cuota del carro vence en 3 días/);
+    assert.match(s.correos.at(-1).text, /\$850\.000/);
+    // La siguiente hora ya no lo repite.
+    assert.equal(
+      await revisarRecordatorios({
+        almacen: s.almacen,
+        mandar: async (c) => s.correos.push(c),
+        ahora: new Date("2026-12-17T15:00:00Z"),
+      }),
+      0,
+    );
+    // De noche no manda.
+    assert.equal(
+      await revisarRecordatorios({
+        almacen: s.almacen,
+        mandar: async () => {},
+        ahora: new Date("2026-12-20T03:00:00Z"),
+      }),
+      0,
+    );
+    // El día del pago, el segundo aviso.
+    assert.equal(
+      await revisarRecordatorios({
+        almacen: s.almacen,
+        mandar: async (c) => s.correos.push(c),
+        ahora: new Date("2026-12-20T13:00:00Z"),
+      }),
+      1,
+    );
+    assert.match(s.correos.at(-1).subject, /vence hoy/);
+    assert.equal(s.correos.length, antes + 2);
+
+    const id = nuevo.datos.recordatorio.id;
+    const cambio = await s.pedir("PATCH", `/recordatorios/${id}`, {
+      ...nuevo.datos.recordatorio,
+      diasAntes: 5,
+    });
+    assert.equal(cambio.datos.recordatorio.diasAntes, 5);
+    assert.equal(s.almacen.R.get(id).avisado_para, null);
+    assert.equal((await s.pedir("DELETE", `/recordatorios/${id}`)).status, 200);
+    assert.equal(
+      (await s.pedir("GET", "/recordatorios")).datos.recordatorios.length,
+      0,
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("olvidé mi contraseña y borrar la cuenta", async () => {
+  const s = await servidor();
+  try {
+    await conCuenta(s);
+    await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-01",
+      tipo: "ingreso",
+      concepto: "x",
+      monto: 1,
+    });
+    // Responde igual aunque el correo no exista.
+    assert.equal(
+      (
+        await s.pedir("POST", "/olvide", {
+          correo: "nadie@correo.com",
+          turnstileToken: "token-bueno",
+        })
+      ).status,
+      200,
+    );
+    await s.pedir("POST", "/olvide", {
+      correo: "laura@correo.com",
+      turnstileToken: "token-bueno",
+    });
+    await new Promise((ok) => setTimeout(ok, 50));
+    assert.match(s.correos.at(-1).subject, /contraseña/);
+    assert.equal(
+      (
+        await s.pedir("POST", "/restablecer", {
+          token: tokenDel(s.correos.at(-1)),
+          clave: "nueva-clave-1",
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await s.pedir("POST", "/entrar", {
+          correo: "laura@correo.com",
+          clave: "clave-segura",
+        })
+      ).status,
+      401,
+    );
+    assert.equal(
+      (
+        await s.pedir("POST", "/entrar", {
+          correo: "laura@correo.com",
+          clave: "nueva-clave-1",
+        })
+      ).status,
+      200,
+    );
+
+    assert.equal(
+      (await s.pedir("POST", "/borrar-cuenta", { clave: "mala" })).status,
+      401,
+    );
+    assert.equal(
+      (await s.pedir("POST", "/borrar-cuenta", { clave: "nueva-clave-1" }))
+        .status,
+      200,
+    );
+    assert.equal(s.almacen.U.size, 0);
+    assert.equal(s.almacen.M.size, 0);
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("rechaza otro origen y responde 503 sin configuración", async () => {
+  const s = await servidor();
+  try {
+    const r = await fetch(s.base + "/entrar", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://malo.com",
+      },
+      body: "{}",
+    });
+    assert.equal(r.status, 403);
+    const sinJson = await fetch(s.base + "/entrar", {
+      method: "POST",
+      body: "correo=x",
+    });
+    assert.equal(sinJson.status, 415);
+  } finally {
+    s.cerrar();
+  }
+  const apagado = await servidor({ secreto: "corto" });
+  try {
+    assert.equal((await apagado.pedir("GET", "/yo")).status, 503);
+  } finally {
+    apagado.cerrar();
+  }
+});
+
+test("el correo del recordatorio escapa el texto", () => {
+  const c = correoRecordatorio(
+    {
+      titulo: "<b>x</b>",
+      tipo: "otro",
+      monto: null,
+      frecuencia: "una_vez",
+      notas: null,
+    },
+    { nombre: "Ana", correo: "a@b.co" },
+    "2026-12-20",
+    "2026-12-20",
+  );
+  assert.ok(!c.html.includes("<b>x</b>"));
+  assert.match(c.subject, /vence hoy/);
+  assert.equal(COOKIE, "cm_presupuesto");
+});
+
+test("borra las cuentas sin confirmar de más de 7 días", async () => {
+  const a = almacenMemoria();
+  await a.crearUsuario({
+    estado: "pendiente",
+    date_created: "2026-12-01T00:00:00Z",
+  });
+  await a.crearUsuario({
+    estado: "pendiente",
+    date_created: "2026-12-15T00:00:00Z",
+  });
+  await a.crearUsuario({
+    estado: "activo",
+    date_created: "2026-11-01T00:00:00Z",
+  });
+  assert.equal(
+    await limpiarSinConfirmar(a, new Date("2026-12-17T12:00:00Z")),
+    1,
+  );
+  assert.equal(a.U.size, 2);
+});

@@ -1,4 +1,5 @@
 import { soloAdmin } from './core/guardas/solo-admin';
+import { conCuentaPresupuesto } from './core/guardas/con-cuenta-presupuesto';
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { PAGINAS_TASAS } from './core/datos/paginas-tasas';
@@ -7,6 +8,7 @@ import {
   PROSPECTOS,
   REPORTES,
   SOLICITUDES,
+  USUARIOS,
 } from './paginas/admin/coleccion/colecciones';
 
 export const routes: Routes = [
@@ -143,15 +145,14 @@ export const routes: Routes = [
         (m) => m.PoliticaDatos,
       ),
   },
-  // Mi presupuesto: vista previa con datos de ejemplo (17 dic 2026). No se
-  // indexa hasta que tenga cuentas de verdad.
+  // Mi presupuesto (17 dic 2026): cuentas, movimientos y recordatorios de
+  // pago. Solo la presentación se puede indexar.
   {
     path: 'mi-presupuesto',
-    title: 'Mi presupuesto · Credimetría',
+    title: 'Mi presupuesto: organiza tu dinero y tus pagos · Credimetría',
     data: {
-      noIndexar: true,
       descripcion:
-        'Organiza tu presupuesto por mes y año, anota tus movimientos con su concepto y mira cuánto te renta tu dinero cada día.',
+        'Organiza tu presupuesto por mes y año, anota tus movimientos con su concepto, mira cuánto te renta tu dinero cada día y recibe recordatorios de pago por correo. Gratis.',
     },
     loadComponent: () =>
       import('./paginas/mi-presupuesto/entrar/entrar-presupuesto').then(
@@ -168,12 +169,60 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'mi-presupuesto/confirmar',
+    title: 'Confirmar cuenta · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/confirmar/confirmar-presupuesto').then(
+        (m) => m.ConfirmarPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/olvide',
+    title: 'Recuperar contraseña · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/olvide/olvide-presupuesto').then(
+        (m) => m.OlvidePresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/restablecer',
+    title: 'Contraseña nueva · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/restablecer/restablecer-presupuesto').then(
+        (m) => m.RestablecerPresupuesto,
+      ),
+  },
+  {
     path: 'mi-presupuesto/panel',
     title: 'Mi presupuesto · Credimetría',
     data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
     loadComponent: () =>
       import('./paginas/mi-presupuesto/panel/panel-presupuesto').then(
         (m) => m.PanelPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/recordatorios',
+    title: 'Recordatorios de pago · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/recordatorios/recordatorios-presupuesto').then(
+        (m) => m.RecordatoriosPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/cuenta',
+    title: 'Mi cuenta · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/cuenta/cuenta-presupuesto').then(
+        (m) => m.CuentaPresupuesto,
       ),
   },
   {
@@ -225,6 +274,16 @@ export const routes: Routes = [
     path: 'admin/reportes',
     title: 'Reportes de asesores · Administración · Credimetría',
     data: { noIndexar: true, coleccion: REPORTES },
+    canActivate: [soloAdmin],
+    loadComponent: () =>
+      import('./paginas/admin/coleccion/coleccion-admin').then(
+        (m) => m.ColeccionAdmin,
+      ),
+  },
+  {
+    path: 'admin/usuarios',
+    title: 'Usuarios · Administración · Credimetría',
+    data: { noIndexar: true, coleccion: USUARIOS },
     canActivate: [soloAdmin],
     loadComponent: () =>
       import('./paginas/admin/coleccion/coleccion-admin').then(

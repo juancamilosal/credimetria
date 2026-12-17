@@ -1,12 +1,15 @@
-import { Component, computed, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
 import { PesosPipe } from '../../../compartido/pipes/formato';
-import {
-  TASA_PRUEBA,
-  movimientosPrueba,
-} from '../../../core/datos/presupuesto-prueba';
+import { PresupuestoService } from '../../../core/servicios/presupuesto.service';
 import {
   CONCEPTOS_SUGERIDOS,
   MESES,
@@ -16,6 +19,7 @@ import {
   rendimientoDelDia,
   resumenMes,
 } from '../../../core/utilidades/presupuesto';
+import { NavPresupuesto } from '../nav/nav-presupuesto';
 
 const DIA = new Intl.DateTimeFormat('es-CO', {
   weekday: 'long',
@@ -39,26 +43,30 @@ export function leerTasa(texto: string): number | null {
 /**
  * Mi presupuesto: el mes elegido con su saldo, lo que entró, salió y rentó,
  * y los movimientos de cada día con su concepto.
- *
- * VISTA PREVIA (17 dic 2026): arranca con datos de ejemplo y lo que se
- * agrega o borra vive solo en esta pestaña (no se guarda).
+ * Todo se guarda en la cuenta (Directus, por /api/presupuesto).
  */
 @Component({
   selector: 'app-panel-presupuesto',
-  imports: [FormsModule, RouterLink, EntradaMoneda, PesosPipe],
+  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto],
   templateUrl: './panel-presupuesto.html',
   styleUrl: './panel-presupuesto.css',
 })
-export class PanelPresupuesto {
+export class PanelPresupuesto implements OnInit {
+  private readonly presupuesto = inject(PresupuestoService);
+  private readonly destruir = inject(DestroyRef);
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
   protected readonly sugeridos = CONCEPTOS_SUGERIDOS;
 
-  protected readonly movimientos = signal<Movimiento[]>(
-    movimientosPrueba(this.hoy),
-  );
-  protected readonly tasa = signal(TASA_PRUEBA);
-  protected readonly tasaTexto = signal(String(TASA_PRUEBA).replace('.', ','));
+  protected readonly movimientos = signal<Movimiento[]>([]);
+  protected readonly tasa = signal(0);
+  protected readonly tasaTexto = signal('');
+  protected readonly cargando = signal(true);
+  protected readonly errorCarga = signal(false);
+  protected readonly guardando = signal(false);
+  protected readonly errorGuardar = signal<string | null>(null);
+  protected readonly tasaGuardada = signal(false);
+  private temporizadorTasa: ReturnType<typeof setTimeout> | undefined;
   protected readonly anio = signal(Number(this.hoy.slice(0, 4)));
   protected readonly mes = signal(Number(this.hoy.slice(5, 7)));
   protected readonly todosLosDias = signal(false);
@@ -134,34 +142,86 @@ export class PanelPresupuesto {
     this.mes.set(d.getUTCMonth() + 1);
   }
 
-  protected cambiarTasa(texto: string): void {
-    this.tasaTexto.set(texto);
-    const n = leerTasa(texto);
-    if (n !== null) this.tasa.set(n);
+  async ngOnInit(): Promise<void> {
+    this.destruir.onDestroy(() => clearTimeout(this.temporizadorTasa));
+    await this.cargar();
   }
 
-  protected agregar(): void {
+  protected async cargar(): Promise<void> {
+    this.cargando.set(true);
+    this.errorCarga.set(false);
+    try {
+      const [cuenta, movimientos] = await Promise.all([
+        this.presupuesto.cuenta() ?? this.presupuesto.yo(),
+        this.presupuesto.movimientos(),
+      ]);
+      this.movimientos.set(movimientos);
+      const tasa = cuenta?.tasaEA ?? 0;
+      this.tasa.set(tasa);
+      this.tasaTexto.set(tasa ? String(tasa).replace('.', ',') : '');
+    } catch {
+      this.errorCarga.set(true);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+
+  /** Cambia la tasa al escribir y la guarda un momento después. */
+  protected cambiarTasa(texto: string): void {
+    this.tasaTexto.set(texto);
+    this.tasaGuardada.set(false);
+    const n = texto.trim() === '' ? 0 : leerTasa(texto);
+    if (n === null) return;
+    this.tasa.set(n);
+    clearTimeout(this.temporizadorTasa);
+    this.temporizadorTasa = setTimeout(async () => {
+      try {
+        await this.presupuesto.cambiarTasa(n);
+        this.tasaGuardada.set(true);
+      } catch {
+        this.errorGuardar.set('No pudimos guardar la tasa.');
+      }
+    }, 800);
+  }
+
+  protected async agregar(): Promise<void> {
     this.intento.set(true);
+    this.errorGuardar.set(null);
     if (!this.montoValido() || !this.conceptoValido() || !this.fechaValida()) {
       return;
     }
-    const nuevo: Movimiento = {
-      id: `${Date.now()}`,
-      fecha: this.fecha(),
-      tipo: this.tipo(),
-      concepto: this.concepto().trim().slice(0, 80),
-      monto: leerMonto(this.monto()),
-    };
-    this.movimientos.update((l) => [...l, nuevo]);
-    // Se ve el mes del movimiento que se acaba de anotar.
-    this.anio.set(Number(nuevo.fecha.slice(0, 4)));
-    this.mes.set(Number(nuevo.fecha.slice(5, 7)));
-    this.concepto.set('');
-    this.monto.set('');
-    this.intento.set(false);
+    if (this.guardando()) return;
+    this.guardando.set(true);
+    try {
+      const nuevo = await this.presupuesto.crearMovimiento({
+        fecha: this.fecha(),
+        tipo: this.tipo(),
+        concepto: this.concepto().trim().slice(0, 80),
+        monto: leerMonto(this.monto()),
+      });
+      this.movimientos.update((l) => [...l, nuevo]);
+      // Se ve el mes del movimiento que se acaba de anotar.
+      this.anio.set(Number(nuevo.fecha.slice(0, 4)));
+      this.mes.set(Number(nuevo.fecha.slice(5, 7)));
+      this.concepto.set('');
+      this.monto.set('');
+      this.intento.set(false);
+    } catch {
+      this.errorGuardar.set(
+        'No pudimos guardar el movimiento. Intenta de nuevo.',
+      );
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
-  protected borrar(id: string): void {
-    this.movimientos.update((l) => l.filter((m) => m.id !== id));
+  protected async borrar(m: Movimiento): Promise<void> {
+    if (!confirm(`¿Borrar "${m.concepto}"?`)) return;
+    try {
+      await this.presupuesto.borrarMovimiento(m.id);
+      this.movimientos.update((l) => l.filter((x) => x.id !== m.id));
+    } catch {
+      this.errorGuardar.set('No pudimos borrar el movimiento.');
+    }
   }
 }

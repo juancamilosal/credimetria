@@ -128,13 +128,23 @@ export class ColeccionAdmin {
     });
   }
 
+  /** Los campos que se piden (sin los privados, como las contraseñas). */
+  private campos(): string {
+    return this.config.leer?.join(',') ?? '*';
+  }
+
+  /** `?fields=…` solo en las colecciones con campos privados. */
+  private soloCampos(): string {
+    return this.config.leer ? `?fields=${this.campos()}` : '';
+  }
+
   private async cargar(): Promise<void> {
     this.cargando.set(true);
     this.error.set(null);
     try {
       const lista = await this.sesion.pedir<Registro[]>(
         'GET',
-        `/items/${this.config.coleccion}?limit=-1&fields=*&sort=${this.config.orden}`,
+        `/items/${this.config.coleccion}?limit=-1&fields=${this.campos()}&sort=${this.config.orden}`,
       );
       this.registros.set(lista ?? []);
       for (const c of this.config.campos) {
@@ -271,12 +281,12 @@ export class ColeccionAdmin {
       const guardado = this.esNuevo()
         ? await this.sesion.pedir<Registro>(
             'POST',
-            `/items/${this.config.coleccion}`,
+            `/items/${this.config.coleccion}${this.soloCampos()}`,
             cuerpo,
           )
         : await this.sesion.pedir<Registro>(
             'PATCH',
-            `/items/${this.config.coleccion}/${encodeURIComponent(String(original[this.config.llave]))}`,
+            `/items/${this.config.coleccion}/${encodeURIComponent(String(original[this.config.llave]))}${this.soloCampos()}`,
             cuerpo,
           );
       const llave = this.config.llave;

@@ -1,5 +1,12 @@
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { PresupuestoService } from '../../../core/servicios/presupuesto.service';
+import { hoyColombia } from '../../../core/utilidades/presupuesto';
 import { PanelPresupuesto, leerMonto, leerTasa } from './panel-presupuesto';
 
 describe('PanelPresupuesto', () => {
@@ -16,55 +23,78 @@ describe('PanelPresupuesto', () => {
     expect(leerTasa('x')).toBeNull();
   });
 
-  function crear() {
+  const hoy = hoyColombia();
+  const mes = hoy.slice(0, 7);
+
+  async function crear() {
     TestBed.configureTestingModule({
       imports: [PanelPresupuesto],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
+    TestBed.inject(PresupuestoService).cuenta.set({
+      nombre: 'Laura',
+      apellido: 'Gómez',
+      correo: 'laura@correo.com',
+      tipoDocumento: 'CC',
+      documento: '1020304050',
+      tasaEA: 8.25,
+    });
+    const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(PanelPresupuesto);
     fixture.detectChanges();
-    return fixture;
+    http.expectOne('/api/presupuesto/movimientos').flush({
+      movimientos: [
+        {
+          id: 'm1',
+          fecha: `${mes}-01`,
+          tipo: 'ingreso',
+          concepto: 'Salario',
+          monto: 4_200_000,
+        },
+      ],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, html: fixture.nativeElement as HTMLElement };
   }
 
-  it('muestra el mes actual con los movimientos de ejemplo por día', () => {
-    const html = crear().nativeElement as HTMLElement;
+  it('muestra los movimientos guardados de la cuenta', async () => {
+    const { html } = await crear();
+    expect(html.textContent).toContain('Hola, Laura');
     expect(html.querySelectorAll('.resumen .dato').length).toBe(5);
-    expect(html.querySelectorAll('.dia').length).toBeGreaterThan(0);
     expect(html.textContent).toContain('Salario');
+    expect(html.querySelector<HTMLInputElement>('#ppTasa')!.value).toBe('8,25');
   });
 
-  it('anota un movimiento y lo borra', async () => {
-    const fixture = crear();
-    const html = fixture.nativeElement as HTMLElement;
-    // ngModel dentro de un <form> se registra en la siguiente vuelta.
-    await fixture.whenStable();
-    const antes = html.querySelectorAll('.mov').length;
-
+  it('anota un movimiento en el servidor', async () => {
+    const { fixture, http, html } = await crear();
     const escribir = (id: string, valor: string) => {
       const campo = html.querySelector<HTMLInputElement>(`#${id}`)!;
       campo.value = valor;
       campo.dispatchEvent(new Event('input'));
     };
     escribir('ppMonto', '50000');
-    escribir('ppConcepto', 'Prueba de concepto');
+    escribir('ppConcepto', 'Mercado');
     fixture.detectChanges();
     await fixture.whenStable();
     html
       .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
       .click();
-    fixture.detectChanges();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.body).toEqual({
+      fecha: hoy,
+      tipo: 'retiro',
+      concepto: 'Mercado',
+      monto: 50_000,
+    });
+    pedido.flush({ movimiento: { id: 'm2', ...pedido.request.body } });
     await fixture.whenStable();
     fixture.detectChanges();
-
-    expect(html.querySelectorAll('.mov').length).toBe(antes + 1);
-    expect(html.textContent).toContain('Prueba de concepto');
-
-    html
-      .querySelector<HTMLButtonElement>(
-        '[aria-label="Borrar Prueba de concepto"]',
-      )!
-      .click();
-    fixture.detectChanges();
-    expect(html.textContent).not.toContain('Prueba de concepto');
+    expect(html.querySelectorAll('.mov').length).toBe(2);
   });
 });
