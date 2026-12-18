@@ -302,18 +302,28 @@ h3 {
   padding: 10px 16px;
 }
 
+/* Saldo del día: en azul sobre fondo azul claro, para distinguirlo de los
+   movimientos, y con el valor alineado con los de arriba (deja el espacio
+   del botón de borrar: 12px de separación + 32px del botón) */
 .dia-saldo {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 10px calc(16px + 12px + 32px) 10px 16px;
   font-size: 14px;
+  background: var(--cm-marca-100);
+}
+
+.dia-saldo .muted {
+  color: var(--cm-marca-600);
+  font-weight: 600;
 }
 
 .dia-saldo .cifra {
-  font-weight: 700;
+  font-weight: 800;
   white-space: nowrap;
+  color: var(--cm-marca-600);
 }
 
 .vacio {
@@ -346,6 +356,10 @@ h3 {
     grid-template-columns: 28px minmax(0, 1fr) 28px;
     gap: 8px;
     padding: 10px 12px;
+  }
+
+  .dia-saldo {
+    padding: 10px calc(12px + 8px + 28px) 10px 12px;
   }
 }
 
