@@ -12,6 +12,7 @@ import {
 import {
   diasEntre,
   hoyColombia,
+  leerMonto,
   siguientePago,
 } from '../../../core/utilidades/presupuesto';
 import {
@@ -19,7 +20,6 @@ import {
   Selector,
 } from '../../../compartido/selector/selector';
 import { NavPresupuesto } from '../nav/nav-presupuesto';
-import { leerMonto } from '../panel/panel-presupuesto';
 
 const FECHA = new Intl.DateTimeFormat('es-CO', {
   weekday: 'long',

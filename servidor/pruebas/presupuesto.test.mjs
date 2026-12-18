@@ -23,6 +23,7 @@ function almacenMemoria() {
   const U = new Map();
   const M = new Map();
   const R = new Map();
+  const B = new Map();
   let n = 0;
   const id = () => `id-${++n}`;
   const de = (mapa, usuario) =>
@@ -31,6 +32,7 @@ function almacenMemoria() {
     U,
     M,
     R,
+    B,
     usuarioPorCorreo: async (c) =>
       [...U.values()].find((u) => u.correo === c) ?? null,
     usuarioPorDocumento: async (t, d) =>
@@ -50,6 +52,7 @@ function almacenMemoria() {
       U.delete(i);
       for (const m of de(M, i)) M.delete(m.id);
       for (const r of de(R, i)) R.delete(r.id);
+      for (const b of de(B, i)) B.delete(b.id);
     },
     movimientos: async (u) => de(M, u),
     contarMovimientos: async (u) => de(M, u).length,
@@ -70,6 +73,15 @@ function almacenMemoria() {
     },
     cambiarRecordatorio: async (i, d) => Object.assign(R.get(i), d),
     borrarRecordatorio: async (i) => R.delete(i),
+    bolsillos: async (u) => de(B, u),
+    bolsilloDe: async (u, i) => (B.get(i)?.usuario === u ? B.get(i) : null),
+    crearBolsillo: async (d) => {
+      const b = { id: id(), ...d };
+      B.set(b.id, b);
+      return b;
+    },
+    cambiarBolsillo: async (i, d) => Object.assign(B.get(i), d),
+    borrarBolsillo: async (i) => B.delete(i),
     borrarSinConfirmar: async (fecha) => {
       let n = 0;
       for (const u of [...U.values()]) {
@@ -396,6 +408,84 @@ test("movimientos y tasa: cada quien ve solo lo suyo", async () => {
     );
     assert.equal(
       (await s.pedir("DELETE", `/movimientos/${m.datos.movimiento.id}`)).status,
+      404,
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("bolsillos: varios saldos con su tasa, cada quien los suyos", async () => {
+  const s = await servidor();
+  try {
+    assert.equal((await s.pedir("GET", "/bolsillos")).status, 401);
+    await conCuenta(s);
+    const a = await s.pedir("POST", "/bolsillos", {
+      nombre: "Cuenta de ahorros",
+      saldo: 1285460.86,
+      tasaEA: 9.5,
+    });
+    assert.equal(a.status, 201);
+    assert.equal(a.datos.bolsillo.saldo, 1285460.86);
+    assert.equal(a.datos.bolsillo.tasaEA, 9.5);
+    assert.match(a.datos.bolsillo.saldoFecha, /^\d{4}-\d{2}-\d{2}$/);
+    const c = await s.pedir("POST", "/bolsillos", {
+      nombre: "CDT",
+      saldo: 5000000,
+      tasaEA: 11,
+    });
+    assert.equal(c.status, 201);
+    for (const [cuerpo, error] of [
+      [{ nombre: "", saldo: 1, tasaEA: 1 }, "nombre"],
+      [{ nombre: "x", saldo: -5, tasaEA: 1 }, "saldo"],
+      [{ nombre: "x", saldo: 5, tasaEA: 150 }, "tasa"],
+    ]) {
+      assert.equal(
+        (await s.pedir("POST", "/bolsillos", cuerpo)).datos.error,
+        error,
+      );
+    }
+    const cambiado = await s.pedir(
+      "PATCH",
+      `/bolsillos/${c.datos.bolsillo.id}`,
+      { nombre: "CDT Banco X", saldo: 5000000, tasaEA: 11.2 },
+    );
+    assert.equal(cambiado.datos.bolsillo.nombre, "CDT Banco X");
+    assert.equal(cambiado.datos.bolsillo.tasaEA, 11.2);
+    assert.equal(
+      (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length,
+      2,
+    );
+    assert.equal(
+      (await s.pedir("DELETE", `/bolsillos/${a.datos.bolsillo.id}`)).status,
+      200,
+    );
+    assert.equal(
+      (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length,
+      1,
+    );
+
+    // Otra persona no ve ni cambia los bolsillos.
+    s.olvidarCookie();
+    await s.pedir(
+      "POST",
+      "/registro",
+      registro({ correo: "pedro@correo.com", documento: "99887766" }),
+    );
+    await new Promise((ok) => setTimeout(ok, 50));
+    await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos.at(-1)) });
+    assert.equal(
+      (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length,
+      0,
+    );
+    assert.equal(
+      (
+        await s.pedir("PATCH", `/bolsillos/${c.datos.bolsillo.id}`, {
+          nombre: "mío",
+          saldo: 1,
+          tasaEA: 1,
+        })
+      ).status,
       404,
     );
   } finally {

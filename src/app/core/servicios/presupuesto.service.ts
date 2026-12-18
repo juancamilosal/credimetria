@@ -19,6 +19,19 @@ export interface CuentaPresupuesto {
   tasaEA: number;
 }
 
+/** Dónde tiene la persona su plata, con su saldo y su tasa. */
+export interface BolsilloNuevo {
+  nombre: string;
+  saldo: number;
+  tasaEA: number;
+}
+
+export interface Bolsillo extends BolsilloNuevo {
+  id: string;
+  /** Día en que se escribió el saldo (AAAA-MM-DD). */
+  saldoFecha: string | null;
+}
+
 export interface Recordatorio {
   id: string;
   titulo: string;
@@ -46,7 +59,7 @@ export interface DatosRegistro {
 }
 
 export const TEXTO_AUTORIZACION_PRESUPUESTO =
-  'Autorizo a Credimetría a tratar mis datos (nombre, documento, correo, movimientos y recordatorios) para crear y manejar mi cuenta de Mi presupuesto y enviarme por correo los recordatorios que cree, según la política de tratamiento de datos.';
+  'Autorizo a Credimetría a tratar mis datos (nombre, documento, correo, movimientos, bolsillos y recordatorios) para crear y manejar mi cuenta de Mi presupuesto y enviarme por correo los recordatorios que cree, según la política de tratamiento de datos.';
 
 export const TIPOS_RECORDATORIO: { id: string; texto: string }[] = [
   { id: 'credito', texto: 'Cuota de crédito' },
@@ -207,6 +220,32 @@ export class PresupuestoService {
   async borrarMovimiento(id: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${this.api}/movimientos/${encodeURIComponent(id)}`),
+    );
+  }
+
+  async bolsillos(): Promise<Bolsillo[]> {
+    const r = await firstValueFrom(
+      this.http.get<{ bolsillos: Bolsillo[] }>(`${this.api}/bolsillos`),
+    );
+    return r.bolsillos;
+  }
+
+  /** Crea el bolsillo, o lo cambia si viene `id`. */
+  async guardarBolsillo(b: BolsilloNuevo, id?: string): Promise<Bolsillo> {
+    const r = await firstValueFrom(
+      id
+        ? this.http.patch<{ bolsillo: Bolsillo }>(
+            `${this.api}/bolsillos/${encodeURIComponent(id)}`,
+            b,
+          )
+        : this.http.post<{ bolsillo: Bolsillo }>(`${this.api}/bolsillos`, b),
+    );
+    return r.bolsillo;
+  }
+
+  async borrarBolsillo(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`${this.api}/bolsillos/${encodeURIComponent(id)}`),
     );
   }
 

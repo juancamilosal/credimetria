@@ -1,7 +1,8 @@
 // Crea en Directus lo de Mi presupuesto: las colecciones
-// `usuarios_presupuesto`, `movimientos_presupuesto` y
-// `recordatorios_presupuesto` (con borrado en cascada), la política
-// "Servidor presupuesto" (solo esas 3 colecciones) y su usuario con token,
+// `usuarios_presupuesto`, `movimientos_presupuesto`,
+// `recordatorios_presupuesto` y `bolsillos_presupuesto` (con borrado en
+// cascada), la política "Servidor presupuesto" (solo esas 4 colecciones) y
+// su usuario con token,
 // que es el PRESUPUESTO_TOKEN del servidor web. Se puede correr varias
 // veces: lo que ya existe no se toca.
 //
@@ -198,6 +199,38 @@ const MOVIMIENTOS = {
   ],
 };
 
+const BOLSILLOS = {
+  collection: "bolsillos_presupuesto",
+  meta: {
+    icon: "savings",
+    note: "Dónde tiene cada persona su plata (ahorros, CDT…), con su saldo y su tasa",
+    display_template: "{{nombre}}",
+  },
+  schema: {},
+  fields: [
+    ID,
+    CREADO,
+    USUARIO_REL,
+    { field: "nombre", type: "string", schema: { is_nullable: false } },
+    {
+      field: "saldo",
+      type: "decimal",
+      schema: { numeric_precision: 16, numeric_scale: 2, is_nullable: false },
+    },
+    {
+      field: "tasa_ea",
+      type: "decimal",
+      schema: { numeric_precision: 6, numeric_scale: 3, default_value: 0 },
+      meta: { note: "Tasa efectiva anual en %" },
+    },
+    {
+      field: "saldo_fecha",
+      type: "date",
+      meta: { note: "Día en que la persona escribió el saldo" },
+    },
+  ],
+};
+
 const RECORDATORIOS = {
   collection: "recordatorios_presupuesto",
   meta: {
@@ -334,6 +367,7 @@ async function politica() {
     "usuarios_presupuesto",
     "movimientos_presupuesto",
     "recordatorios_presupuesto",
+    "bolsillos_presupuesto",
   ]) {
     for (const accion of ["create", "read", "update", "delete"]) {
       const hay = await api(
@@ -385,6 +419,8 @@ await crearColeccion(USUARIOS);
 await crearColeccion(MOVIMIENTOS);
 await crearColeccion(RECORDATORIOS);
 await relacionUsuario("movimientos_presupuesto");
+await crearColeccion(BOLSILLOS);
 await relacionUsuario("recordatorios_presupuesto");
+await relacionUsuario("bolsillos_presupuesto");
 await usuarioServidor(await politica());
 console.log("Listo.");

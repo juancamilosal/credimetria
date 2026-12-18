@@ -14,58 +14,9 @@ p {
   margin: 0;
 }
 
-/* Hoy: saldo, rendimiento diario y tasa */
-.hoy {
-  display: grid;
-  grid-template-columns: 1fr 1fr minmax(180px, 220px);
-  gap: 20px;
-  align-items: center;
-  background: var(--cm-bloque);
-  color: #ffffff;
-  border-radius: var(--cm-r-bloque);
-  padding: 22px 26px;
-}
-
-.hoy-dato {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.hoy-etq {
-  font-size: 14px;
-  color: var(--cm-bloque-sub);
-}
-
-.hoy-valor {
-  font-size: clamp(24px, 3.4vw, 32px);
-  font-weight: 800;
-}
-
-.hoy-nota {
-  font-size: 13px;
-  color: var(--cm-bloque-sub);
-}
-
-.tasa label {
-  color: #ffffff;
-}
-
-.con-sufijo {
-  position: relative;
-}
-
-.con-sufijo input {
-  padding-right: 34px;
-}
-
-.con-sufijo span {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--cm-gris);
-  font-weight: 600;
+.titulo-movs {
+  margin-top: 8px;
+  font-size: 22px;
 }
 
 /* Mes y año */
@@ -106,7 +57,7 @@ p {
 /* Resumen del mes */
 .resumen {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -132,8 +83,7 @@ p {
   color: var(--cm-gris);
 }
 
-.entra .cifra,
-.renta .cifra {
+.entra .cifra {
   color: var(--cm-ahorro-700);
 }
 
@@ -255,11 +205,6 @@ h3 {
   font-weight: 700;
 }
 
-.dia-renta {
-  font-size: 13px;
-  color: var(--cm-ahorro-700);
-}
-
 .movs {
   list-style: none;
   margin: 0;
@@ -355,10 +300,6 @@ h3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .final {
-    grid-column: 1 / -1;
-  }
-
   .cuerpo {
     grid-template-columns: 1fr;
   }
@@ -369,15 +310,6 @@ h3 {
 }
 
 @media (max-width: 700px) {
-  .hoy {
-    grid-template-columns: 1fr 1fr;
-    padding: 18px;
-  }
-
-  .tasa {
-    grid-column: 1 / -1;
-  }
-
   .mov {
     grid-template-columns: 28px 1fr auto 28px;
     gap: 8px;

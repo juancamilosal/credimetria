@@ -133,6 +133,33 @@ export function rendimientoDelDia(saldo: number, tasaEA: number): number {
   return saldo > 0 ? saldo * tasaDiaria(tasaEA) : 0;
 }
 
+/**
+ * Lo que ha rentado un saldo desde `desde` hasta `hoy` (AAAA-MM-DD), con
+ * interés diario compuesto: saldo × ((1 + tasa diaria)^días − 1).
+ */
+export function rentadoDesde(
+  saldo: number,
+  tasaEA: number,
+  desde: string,
+  hoy: string,
+): number {
+  if (!(saldo > 0) || !(tasaEA > 0) || !desde || desde >= hoy) return 0;
+  const dias = Math.round((aMs(hoy) - aMs(desde)) / MS_DIA);
+  return saldo * (Math.pow(1 + tasaDiaria(tasaEA), dias) - 1);
+}
+
+/** "1.250.000,50" → 1250000.5 */
+export function leerMonto(texto: string): number {
+  const n = Number(texto.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** "8,25" u "8.25" → 8.25 */
+export function leerTasa(texto: string): number | null {
+  const n = Number(texto.trim().replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+}
+
 export const MESES = [
   'Enero',
   'Febrero',

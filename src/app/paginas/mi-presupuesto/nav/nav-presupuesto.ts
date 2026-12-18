@@ -67,6 +67,11 @@ import { PresupuestoService } from '../../../core/servicios/presupuesto.service'
       gap: 4px;
       border-bottom: 1px solid var(--cm-linea);
       overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+    }
+    .pestanas::-webkit-scrollbar {
+      display: none;
     }
     .pestanas a {
       padding: 10px 14px;

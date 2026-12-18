@@ -1,0 +1,214 @@
+.bolsillos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+p {
+  margin: 0;
+}
+
+/* Total: el bloque azul de arriba */
+.total {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  background: var(--cm-bloque);
+  color: #ffffff;
+  border-radius: var(--cm-r-bloque);
+  padding: 22px 26px;
+}
+
+.total-dato {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.total-etq {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--cm-bloque-sub);
+}
+
+.total-valor {
+  font-size: clamp(24px, 3.4vw, 32px);
+  font-weight: 800;
+}
+
+.total-nota {
+  font-size: 13px;
+  color: var(--cm-bloque-sub);
+}
+
+/* Lista de bolsillos */
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bolsillo {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(120px, auto)
+    36px;
+  gap: 4px 14px;
+  align-items: end;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-tarjeta);
+  padding: 14px 16px 10px;
+}
+
+.campo label {
+  font-size: 13px;
+  color: var(--cm-gris);
+  font-weight: 600;
+}
+
+.campo input {
+  min-height: 44px;
+  padding: 10px 12px;
+}
+
+.con-sufijo {
+  position: relative;
+}
+
+.con-sufijo input {
+  padding-right: 30px;
+}
+
+.con-sufijo span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cm-gris);
+  font-weight: 600;
+}
+
+.b-renta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+}
+
+.b-renta .cifra {
+  font-weight: 800;
+  color: var(--cm-ahorro-700);
+}
+
+.etq-dato {
+  font-size: 13px;
+  color: var(--cm-gris);
+  font-weight: 600;
+}
+
+.b-borrar {
+  width: 36px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--cm-gris);
+  font-size: 22px;
+  border-radius: var(--cm-r-campo);
+  cursor: pointer;
+}
+
+.b-borrar:hover {
+  color: var(--cm-error);
+  background: var(--cm-error-100);
+}
+
+.b-pie {
+  grid-column: 1 / -1;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--cm-gris);
+}
+
+.ok {
+  color: var(--cm-ahorro-700);
+}
+
+.mal {
+  color: var(--cm-error);
+}
+
+/* Agregar */
+.nuevo-bolsillo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--cm-blanco);
+  border: 1px dashed var(--cm-linea);
+  border-radius: var(--cm-r-tarjeta);
+  padding: 16px;
+}
+
+.nuevo-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) auto;
+  gap: 12px 14px;
+  align-items: start;
+}
+
+.nuevo-botones {
+  display: flex;
+  gap: 8px;
+  padding-top: 25px;
+}
+
+.agregar {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .bolsillo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+  }
+
+  .b-nombre {
+    grid-column: 1 / 3;
+  }
+
+  .b-borrar {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .b-renta {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 6px 0 0;
+  }
+
+  .nuevo-campos {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nuevo-campos .campo:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .nuevo-botones {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .total {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px;
+  }
+}

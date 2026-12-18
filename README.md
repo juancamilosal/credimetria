@@ -33,7 +33,7 @@ morada y oro del diseño (ver abajo).
 | `/aliados`                                                                              | Asesores aliados           | Los asesores publicados en Directus (`asesores`), compromisos y "Reportar un asesor"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `/aliados/reportar`                                                                     | Reportar asesor            | Formulario de reporte contra un asesor (Directus `reportes_asesores`, con Turnstile y correos)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `/aliados/quiero-ser-aliado`                                                            | Quiero ser aliado          | Formulario para asesores que quieren ser aliados (Directus `solicitudes_aliados`, con Turnstile y correos)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `/politica-de-datos`                                                                    | Política                   | Política de tratamiento de datos (Ley 1581 de 2012, Decreto 1074 de 2015 cap. 25, Ley 2300 de 2023), 13 secciones con índice, versión `2026-12-17.1` (vigente desde el 17 dic 2026, agrega Mi presupuesto; informa las cookies de Google Analytics, que se cargan sin preguntar). Responsable: Juan Camilo Salazar Rojas, Cali; correo `gerencia@credimetria.com` (datos en `RESPONSABLE`, `politica-datos.ts`). Conserva los datos hasta 2 años desde la última solicitud. El índice usa `routerLink` con `fragment` (con `<base href="/">` un `href="#…"` llevaba a la portada)                                                                                                                                                       |
+| `/politica-de-datos`                                                                    | Política                   | Política de tratamiento de datos (Ley 1581 de 2012, Decreto 1074 de 2015 cap. 25, Ley 2300 de 2023), 13 secciones con índice, versión `2026-12-18.1` (vigente desde el 18 dic 2026, agrega Mi presupuesto y sus bolsillos; informa las cookies de Google Analytics, que se cargan sin preguntar). Responsable: Juan Camilo Salazar Rojas, Cali; correo `gerencia@credimetria.com` (datos en `RESPONSABLE`, `politica-datos.ts`). Conserva los datos hasta 2 años desde la última solicitud. El índice usa `routerLink` con `fragment` (con `<base href="/">` un `href="#…"` llevaba a la portada)                                                                                                                                       |
 | `/mi-presupuesto` y subpáginas                                                          | Mi presupuesto             | Cuentas de verdad (17 dic 2026), ver la sección "Mi presupuesto" abajo: entrar, registro con correo de confirmación, olvidé y restablecer la contraseña, movimientos por mes y año con el rendimiento diario, recordatorios de pago por correo y Mi cuenta (tasa, borrar cuenta). Se dibuja solo en el navegador (`RenderMode.Client`). No está en la barra del menú: se llega por "Ingresar" (ícono de persona junto al modo oscuro; en celular solo el ícono), que con la sesión abierta en ese navegador dice "Hola, <nombre>" y lleva al panel (el nombre se guarda en `localStorage`, `cm_presupuesto_nombre`; no da acceso, la sesión es la cookie), por el recuadro "Organiza tu presupuesto" del inicio y por el enlace del pie |
 | `/admin/tasas`                                                                          | Configuración              | Solo administradores de Directus: por banco, la tasa publicada y la que espera aprobación, cada una con su PDF; comparar los PDF, editar, aprobar y cargar PDF o pantallazos nuevos                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `/admin/prospectos`, `/admin/asesores`, `/admin/solicitudes-aliados`, `/admin/reportes` | Administración             | Solo administradores de Directus: crear, ver, editar y borrar prospectos, asesores (con su foto), solicitudes de aliados y reportes, todo desde la página                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -539,10 +539,19 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
 - **Movimientos:** ingresos y retiros con concepto y fecha, por mes y año
   (en "Anotar movimiento" el tipo elegido, Ingreso o Retiro, va en azul; el
   concepto se elige de una lista según el tipo o con "Otro (escríbelo)" se
-  escribe uno propio);
-  rendimiento diario compuesto sobre el saldo al cerrar el día con la tasa
-  E.A. que pone la persona (`core/utilidades/presupuesto.ts`). Hasta 20.000
-  movimientos por cuenta.
+  escribe uno propio). Son el presupuesto del mes (empezaste con, entró,
+  salió, tienes) y ya no calculan rendimiento. Hasta 20.000 movimientos por
+  cuenta.
+- **Bolsillos** (18 dic 2026; `mi-presupuesto/bolsillos/`, arriba en el
+  panel): dónde tiene la persona su plata (cuenta de ahorros, CDT, Nequi…),
+  cada uno con nombre, saldo que ella escribe y tasa E.A.; se editan en la
+  misma fila y se guardan solos 800 ms después. Arriba, el total, lo que
+  rentan al día y ≈ al mes (tasa diaria = (1 + E.A.)^(1/365) − 1), y por
+  bolsillo lo que ha rentado desde el día en que se escribió el saldo
+  (`saldo_fecha`, interés compuesto; `rentadoDesde` en
+  `core/utilidades/presupuesto.ts`). Son aparte de los movimientos: los
+  movimientos no les suman ni restan. Hasta 30 por cuenta. Rutas
+  `GET/POST /bolsillos` y `PATCH/DELETE /bolsillos/:id`.
 - **Recordatorios de pago:** tipo (cuota de crédito, tarjeta, servicios,
   arriendo, impuestos, seguro, suscripción, educación, otro), valor
   opcional, próximo pago, frecuencia (una vez, semanal, quincenal, mensual,
@@ -554,18 +563,23 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   `compartido/selector/` (`app-selector`) en lugar del select del navegador:
   mismo estilo en claro y oscuro, y se maneja con el teclado (flechas, Inicio,
   Fin, Enter, Escape y la primera letra).
-- **Mi cuenta:** datos, tasa y borrar la cuenta con todo (pide la
+- **Mi cuenta:** datos y borrar la cuenta con todo (pide la
   contraseña; en Directus se borra en cascada).
 - **Directus:** colecciones `usuarios_presupuesto`,
-  `movimientos_presupuesto` y `recordatorios_presupuesto`, la política
+  `movimientos_presupuesto`, `recordatorios_presupuesto` y
+  `bolsillos_presupuesto` (nombre, saldo, tasa_ea, saldo_fecha), la política
   "Servidor presupuesto" y el usuario `servidor-presupuesto@credimetria.com`.
   Se crean con `DIRECTUS_ADMIN_TOKEN=… node servidor/scripts/crear-presupuesto.mjs --token-en <archivo>`
-  (el token del usuario queda en el archivo, nunca en pantalla).
+  (el token del usuario queda en el archivo, nunca en pantalla). Se puede
+  correr otra vez: solo crea lo que falta (así se agregaron los bolsillos);
+  `--token-en` solo hace falta la primera vez. El campo `tasa_ea` de
+  `usuarios_presupuesto` quedó de antes y ya no se usa.
 - **Variables del servidor:** `PRESUPUESTO_TOKEN` (token de ese usuario) y
   `SESION_SECRETO` (32 caracteres o más). Sin ellas las rutas responden 503
   y el log dice "Mi presupuesto: APAGADO". Usa los mismos `SMTP_*`.
 - La política de datos pasó a la versión `2026-12-17.1` (vigente desde el
-  17 dic 2026) con la sección de Mi presupuesto.
+  17 dic 2026) con la sección de Mi presupuesto, y a la `2026-12-18.1`
+  (vigente desde el 18 dic 2026) con los bolsillos.
 
 ## Robots
 

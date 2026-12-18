@@ -66,6 +66,7 @@ export const FRECUENCIAS = {
 /** Máximos por cuenta, para que nadie llene la base. */
 const MAX_MOVIMIENTOS = 20_000;
 const MAX_RECORDATORIOS = 100;
+const MAX_BOLSILLOS = 30;
 
 // ---------------------------------------------------------------- utilidades
 
@@ -242,6 +243,28 @@ export function validarRecordatorio(c) {
   return { recordatorio: r };
 }
 
+/**
+ * Un bolsillo: dónde tiene la persona su plata (cuenta de ahorros, CDT,
+ * Nequi…), con el saldo que ella escribe y la tasa E.A. que le pagan.
+ * `hoy` queda como fecha del saldo para estimar lo que ha rentado desde ahí.
+ */
+export function validarBolsillo(c, hoy) {
+  const b = {
+    nombre: texto(c?.nombre, 60),
+    saldo: Number(c?.saldo),
+    tasa_ea: Number(c?.tasaEA ?? 0),
+    saldo_fecha: hoy,
+  };
+  if (!b.nombre) return { error: "nombre" };
+  if (!Number.isFinite(b.saldo) || b.saldo < 0 || b.saldo > 1e13)
+    return { error: "saldo" };
+  if (!Number.isFinite(b.tasa_ea) || b.tasa_ea < 0 || b.tasa_ea > 100)
+    return { error: "tasa" };
+  b.saldo = Math.round(b.saldo * 100) / 100;
+  b.tasa_ea = Math.round(b.tasa_ea * 1000) / 1000;
+  return { bolsillo: b };
+}
+
 // ---------------------------------------------------------------- fechas
 
 const MS_DIA = 86_400_000;
@@ -336,10 +359,13 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const num = (x) => (x == null ? x : Number(x));
   const mov = (m) => ({ ...m, monto: num(m.monto) });
   const rec = (r) => ({ ...r, monto: num(r.monto) });
+  const bol = (b) => ({ ...b, saldo: num(b.saldo), tasa_ea: num(b.tasa_ea) });
   const usu = (u) => u && { ...u, tasa_ea: num(u.tasa_ea) ?? 0 };
   const U = "usuarios_presupuesto";
   const M = "movimientos_presupuesto";
   const R = "recordatorios_presupuesto";
+  const B = "bolsillos_presupuesto";
+  const CAMPOS_BOL = "id,nombre,saldo,tasa_ea,saldo_fecha";
   const CAMPOS_MOV = "id,fecha,tipo,concepto,monto";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
@@ -368,7 +394,7 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       api("PATCH", `/items/${U}/${encodeURIComponent(id)}`, d),
     borrarUsuario: async (id) => {
       // Primero lo de la persona (las relaciones también borran en cascada).
-      for (const col of [M, R]) {
+      for (const col of [M, R, B]) {
         const ids = (
           await api(
             "GET",
@@ -430,6 +456,27 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       ),
     borrarRecordatorio: (id) =>
       api("DELETE", `/items/${R}/${encodeURIComponent(id)}`),
+    bolsillos: async (usuario) =>
+      (
+        await api(
+          "GET",
+          `/items/${B}?limit=-1&fields=${CAMPOS_BOL}&sort=date_created&filter=${filtro({ usuario: { _eq: usuario } })}`,
+        )
+      ).map(bol),
+    bolsilloDe: (usuario, id) =>
+      uno(B, { id: { _eq: id }, usuario: { _eq: usuario } }),
+    crearBolsillo: async (d) =>
+      bol(await api("POST", `/items/${B}?fields=${CAMPOS_BOL}`, d)),
+    cambiarBolsillo: async (id, d) =>
+      bol(
+        await api(
+          "PATCH",
+          `/items/${B}/${encodeURIComponent(id)}?fields=${CAMPOS_BOL}`,
+          d,
+        ),
+      ),
+    borrarBolsillo: (id) =>
+      api("DELETE", `/items/${B}/${encodeURIComponent(id)}`),
     /** Borra las cuentas sin confirmar creadas antes de `fecha` (ISO). */
     borrarSinConfirmar: async (fecha) => {
       const ids = (
@@ -692,6 +739,14 @@ const recordatorioPublico = (r) => ({
   avisarElDia: r.avisar_el_dia,
   activo: r.activo,
   notas: r.notas,
+});
+
+const bolsilloPublico = (b) => ({
+  id: b.id,
+  nombre: b.nombre,
+  saldo: Number(b.saldo),
+  tasaEA: Number(b.tasa_ea ?? 0),
+  saldoFecha: b.saldo_fecha,
 });
 
 /**
@@ -1151,6 +1206,63 @@ export function rutasPresupuesto(
       if (!(await almacen.recordatorioDe(req.usuario.id, req.params.id)))
         return res.status(404).json({ error: "No existe." });
       await almacen.borrarRecordatorio(req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- bolsillos
+
+  r.get(
+    "/bolsillos",
+    conSesion,
+    envolver(async (req, res) => {
+      const lista = await almacen.bolsillos(req.usuario.id);
+      res.json({ bolsillos: lista.map(bolsilloPublico) });
+    }),
+  );
+
+  r.post(
+    "/bolsillos",
+    conSesion,
+    envolver(async (req, res) => {
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarBolsillo(req.body, hoy);
+      if (v.error) return res.status(400).json({ error: v.error });
+      if ((await almacen.bolsillos(req.usuario.id)).length >= MAX_BOLSILLOS)
+        return res.status(400).json({ error: "maximo" });
+      const nuevo = await almacen.crearBolsillo({
+        ...v.bolsillo,
+        usuario: req.usuario.id,
+      });
+      res.status(201).json({ bolsillo: bolsilloPublico(nuevo) });
+    }),
+  );
+
+  r.patch(
+    "/bolsillos/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      const actual = await almacen.bolsilloDe(req.usuario.id, req.params.id);
+      if (!actual) return res.status(404).json({ error: "No existe." });
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarBolsillo(req.body, hoy);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const cambios = { ...v.bolsillo };
+      // La fecha del saldo solo cambia si cambia el saldo.
+      if (Number(actual.saldo) === cambios.saldo)
+        cambios.saldo_fecha = actual.saldo_fecha ?? hoy;
+      const b2 = await almacen.cambiarBolsillo(req.params.id, cambios);
+      res.json({ bolsillo: bolsilloPublico(b2) });
+    }),
+  );
+
+  r.delete(
+    "/bolsillos/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.bolsilloDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      await almacen.borrarBolsillo(req.params.id);
       res.json({ ok: true });
     }),
   );

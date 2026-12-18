@@ -59,15 +59,36 @@ describe('PanelPresupuesto', () => {
     });
     await fixture.whenStable();
     fixture.detectChanges();
+    http.expectOne('/api/presupuesto/bolsillos').flush({
+      bolsillos: [
+        {
+          id: 'b1',
+          nombre: 'Cuenta de ahorros',
+          saldo: 1_000_000,
+          tasaEA: 9.5,
+          saldoFecha: hoy,
+        },
+        {
+          id: 'b2',
+          nombre: 'CDT',
+          saldo: 5_000_000,
+          tasaEA: 11,
+          saldoFecha: hoy,
+        },
+      ],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
     return { fixture, http, html: fixture.nativeElement as HTMLElement };
   }
 
   it('muestra los movimientos guardados de la cuenta', async () => {
     const { html } = await crear();
     expect(html.textContent).toContain('Hola, Laura');
-    expect(html.querySelectorAll('.resumen .dato').length).toBe(5);
+    expect(html.querySelectorAll('.resumen .dato').length).toBe(4);
     expect(html.textContent).toContain('Salario');
-    expect(html.querySelector<HTMLInputElement>('#ppTasa')!.value).toBe('8,25');
+    // Los movimientos ya no calculan rendimiento.
+    expect(html.textContent).not.toContain('de rendimiento');
   });
 
   it('anota un movimiento en el servidor', async () => {
@@ -144,5 +165,47 @@ describe('PanelPresupuesto', () => {
     fixture.detectChanges();
     http.expectNone('/api/presupuesto/movimientos');
     expect(html.textContent).toContain('Elige el concepto.');
+  });
+
+  it('bolsillos: suma los saldos y lo que renta cada uno con su tasa', async () => {
+    const { html } = await crear();
+    const total = html.querySelector('.total')!.textContent!;
+    expect(total).toContain('6.000.000');
+    const filas = html.querySelectorAll('.bolsillo');
+    expect(filas.length).toBe(2);
+    expect(
+      filas[0].querySelector<HTMLInputElement>('input[id^=bNombre]')!.value,
+    ).toBe('Cuenta de ahorros');
+    expect(
+      filas[1].querySelector<HTMLInputElement>('input[id^=bSaldo]')!.value,
+    ).toBe('5.000.000');
+    expect(
+      filas[1].querySelector<HTMLInputElement>('input[id^=bTasa]')!.value,
+    ).toBe('11');
+  });
+
+  it('un bolsillo cambiado se guarda solo', async () => {
+    jasmine.clock().install();
+    try {
+      const { fixture, http, html } = await crear();
+      const tasa =
+        html.querySelectorAll<HTMLInputElement>('input[id^=bTasa]')[0];
+      tasa.value = '10';
+      tasa.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      jasmine.clock().tick(900);
+      const pedido = http.expectOne('/api/presupuesto/bolsillos/b1');
+      expect(pedido.request.method).toBe('PATCH');
+      expect(pedido.request.body).toEqual({
+        nombre: 'Cuenta de ahorros',
+        saldo: 1_000_000,
+        tasaEA: 10,
+      });
+      pedido.flush({
+        bolsillo: { id: 'b1', ...pedido.request.body, saldoFecha: hoy },
+      });
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 });

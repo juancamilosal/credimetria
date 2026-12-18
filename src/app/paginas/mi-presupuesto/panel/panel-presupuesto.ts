@@ -1,11 +1,4 @@
-import {
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
 import { PesosPipe } from '../../../compartido/pipes/formato';
@@ -16,13 +9,15 @@ import {
   Movimiento,
   TipoMovimiento,
   hoyColombia,
-  rendimientoDelDia,
+  leerMonto,
+  leerTasa,
   resumenMes,
 } from '../../../core/utilidades/presupuesto';
 import {
   OpcionSelector,
   Selector,
 } from '../../../compartido/selector/selector';
+import { BolsillosPresupuesto } from '../bolsillos/bolsillos-presupuesto';
 import { NavPresupuesto } from '../nav/nav-presupuesto';
 
 const DIA = new Intl.DateTimeFormat('es-CO', {
@@ -35,17 +30,7 @@ const DIA = new Intl.DateTimeFormat('es-CO', {
 /** Valor del selector de concepto que deja escribir uno propio. */
 const OTRO = '__otro';
 
-/** "1.250.000,50" → 1250000.5 */
-export function leerMonto(texto: string): number {
-  const n = Number(texto.replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) ? n : 0;
-}
-
-/** "8,25" u "8.25" → 8.25 */
-export function leerTasa(texto: string): number | null {
-  const n = Number(texto.trim().replace(',', '.'));
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
-}
+export { leerMonto, leerTasa };
 
 /**
  * Mi presupuesto: el mes elegido con su saldo, lo que entró, salió y rentó,
@@ -54,25 +39,27 @@ export function leerTasa(texto: string): number | null {
  */
 @Component({
   selector: 'app-panel-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto, Selector],
+  imports: [
+    FormsModule,
+    EntradaMoneda,
+    PesosPipe,
+    NavPresupuesto,
+    Selector,
+    BolsillosPresupuesto,
+  ],
   templateUrl: './panel-presupuesto.html',
   styleUrl: './panel-presupuesto.css',
 })
 export class PanelPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
-  private readonly destruir = inject(DestroyRef);
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
 
   protected readonly movimientos = signal<Movimiento[]>([]);
-  protected readonly tasa = signal(0);
-  protected readonly tasaTexto = signal('');
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal(false);
   protected readonly guardando = signal(false);
   protected readonly errorGuardar = signal<string | null>(null);
-  protected readonly tasaGuardada = signal(false);
-  private temporizadorTasa: ReturnType<typeof setTimeout> | undefined;
   protected readonly anio = signal(Number(this.hoy.slice(0, 4)));
   protected readonly mes = signal(Number(this.hoy.slice(5, 7)));
   protected readonly todosLosDias = signal(false);
@@ -91,7 +78,7 @@ export class PanelPresupuesto implements OnInit {
   protected readonly resumen = computed(() =>
     resumenMes(
       this.movimientos(),
-      this.tasa(),
+      0, // Los movimientos no rentan: el rendimiento va en los bolsillos.
       this.anio(),
       this.mes(),
       this.hoy,
@@ -103,21 +90,6 @@ export class PanelPresupuesto implements OnInit {
       ? this.resumen().dias
       : this.resumen().dias.filter((d) => d.movimientos.length),
   );
-
-  /** Saldo de hoy y lo que renta al día (sin importar el mes que se mira). */
-  protected readonly hoyResumen = computed(() => {
-    const r = resumenMes(
-      this.movimientos(),
-      this.tasa(),
-      Number(this.hoy.slice(0, 4)),
-      Number(this.hoy.slice(5, 7)),
-      this.hoy,
-    );
-    return {
-      saldo: r.saldoFinal,
-      alDia: rendimientoDelDia(r.saldoFinal, this.tasa()),
-    };
-  });
 
   protected readonly esMesActual = computed(
     () =>
@@ -168,7 +140,6 @@ export class PanelPresupuesto implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    this.destruir.onDestroy(() => clearTimeout(this.temporizadorTasa));
     await this.cargar();
   }
 
@@ -176,37 +147,12 @@ export class PanelPresupuesto implements OnInit {
     this.cargando.set(true);
     this.errorCarga.set(false);
     try {
-      const [cuenta, movimientos] = await Promise.all([
-        this.presupuesto.cuenta() ?? this.presupuesto.yo(),
-        this.presupuesto.movimientos(),
-      ]);
-      this.movimientos.set(movimientos);
-      const tasa = cuenta?.tasaEA ?? 0;
-      this.tasa.set(tasa);
-      this.tasaTexto.set(tasa ? String(tasa).replace('.', ',') : '');
+      this.movimientos.set(await this.presupuesto.movimientos());
     } catch {
       this.errorCarga.set(true);
     } finally {
       this.cargando.set(false);
     }
-  }
-
-  /** Cambia la tasa al escribir y la guarda un momento después. */
-  protected cambiarTasa(texto: string): void {
-    this.tasaTexto.set(texto);
-    this.tasaGuardada.set(false);
-    const n = texto.trim() === '' ? 0 : leerTasa(texto);
-    if (n === null) return;
-    this.tasa.set(n);
-    clearTimeout(this.temporizadorTasa);
-    this.temporizadorTasa = setTimeout(async () => {
-      try {
-        await this.presupuesto.cambiarTasa(n);
-        this.tasaGuardada.set(true);
-      } catch {
-        this.errorGuardar.set('No pudimos guardar la tasa.');
-      }
-    }, 800);
   }
 
   protected async agregar(): Promise<void> {

@@ -11,39 +11,10 @@
       </button>
     </div>
   } @else {
-    <!-- Hoy y la tasa -->
-    <section class="hoy" aria-label="Tu dinero hoy">
-      <div class="hoy-dato">
-        <span class="hoy-etq">Tienes hoy</span>
-        <span class="cifra hoy-valor">{{ hoyResumen().saldo | pesos }}</span>
-      </div>
-      <div class="hoy-dato">
-        <span class="hoy-etq">Te renta al día</span>
-        <span class="cifra hoy-valor">+{{ hoyResumen().alDia | pesos }}</span>
-        <span class="hoy-nota"
-          >≈ {{ hoyResumen().alDia * 30 | pesos }} al mes</span
-        >
-      </div>
-      <div class="campo tasa">
-        <label for="ppTasa">Tasa E.A. de tu cuenta</label>
-        <div class="con-sufijo">
-          <input
-            id="ppTasa"
-            inputmode="decimal"
-            [ngModel]="tasaTexto()"
-            (ngModelChange)="cambiarTasa($event)"
-          />
-          <span aria-hidden="true">%</span>
-        </div>
-        <span class="hoy-nota">
-          {{
-            tasaGuardada()
-              ? "Guardada."
-              : "La de tu cuenta de ahorros o bolsillo."
-          }}
-        </span>
-      </div>
-    </section>
+    <!-- Bolsillos: dónde está la plata, con su saldo y su tasa -->
+    <app-bolsillos-presupuesto />
+
+    <h2 class="titulo-movs">Tus movimientos</h2>
 
     <!-- Mes y año -->
     <nav class="periodo" aria-label="Elegir mes">
@@ -95,10 +66,6 @@
       <div class="dato sale">
         <span class="etq-dato">Salió</span>
         <span class="cifra">−{{ resumen().retiros | pesos }}</span>
-      </div>
-      <div class="dato renta">
-        <span class="etq-dato">Te rentó</span>
-        <span class="cifra">+{{ resumen().rendimientos | pesos }}</span>
       </div>
       <div class="dato final">
         <span class="etq-dato">{{
@@ -238,11 +205,6 @@
           <article class="dia">
             <header class="dia-cabeza">
               <h3>{{ nombreDia(d.fecha) }}</h3>
-              <span
-                class="dia-renta cifra"
-                title="Lo que rentó tu dinero ese día"
-                >+{{ d.rendimiento | pesos }} de rendimiento</span
-              >
             </header>
             @if (d.movimientos.length) {
               <ul class="movs">
@@ -293,9 +255,10 @@
   }
 
   <p class="nota explica">
-    El rendimiento se calcula cada día sobre el saldo con que cierra el día, con
-    la tasa E.A. que pusiste (tasa diaria = (1 + E.A.)<sup>1/365</sup> − 1), y
-    se suma al saldo. Es un cálculo aproximado: tu banco puede liquidar distinto
-    o descontar la retención en la fuente.
+    Los movimientos son tu presupuesto: lo que entra y sale cada mes. El
+    rendimiento de los bolsillos se calcula cada día sobre el saldo que
+    escribiste, con su tasa E.A. (tasa diaria = (1 + E.A.)<sup>1/365</sup> − 1).
+    Es un cálculo aproximado: tu banco puede liquidar distinto o descontar la
+    retención en la fuente.
   </p>
 </div>
