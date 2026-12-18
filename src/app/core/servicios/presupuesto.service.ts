@@ -28,8 +28,15 @@ export interface BolsilloNuevo {
 
 export interface Bolsillo extends BolsilloNuevo {
   id: string;
-  /** Día en que se escribió el saldo (AAAA-MM-DD). */
+  /**
+   * Día desde el que falta sumar intereses (AAAA-MM-DD). El servidor liquida
+   * cada noche: el interés del día se suma al saldo a la medianoche.
+   */
   saldoFecha: string | null;
+  /** Intereses que se le han sumado al saldo desde que se creó. */
+  rentado: number;
+  /** Interés que se sumó en la última liquidación. */
+  ultimoRendimiento: number;
 }
 
 export interface Recordatorio {

@@ -227,7 +227,21 @@ const BOLSILLOS = {
     {
       field: "saldo_fecha",
       type: "date",
-      meta: { note: "Día en que la persona escribió el saldo" },
+      meta: {
+        note: "Día desde el que falta sumar intereses (se liquida cada noche)",
+      },
+    },
+    {
+      field: "rentado",
+      type: "decimal",
+      schema: { numeric_precision: 16, numeric_scale: 2, default_value: 0 },
+      meta: { note: "Intereses sumados al saldo desde que se creó" },
+    },
+    {
+      field: "ultimo_rendimiento",
+      type: "decimal",
+      schema: { numeric_precision: 16, numeric_scale: 2, default_value: 0 },
+      meta: { note: "Interés que se sumó en la última liquidación (noche)" },
     },
   ],
 };
@@ -373,6 +387,15 @@ const RECORDATORIOS = {
 async function crearColeccion(def) {
   if (await existe(`/collections/${def.collection}`)) {
     console.log(`Ya existe la colección ${def.collection}`);
+    // Los campos que se agregaron después (p. ej. la liquidación diaria).
+    const hay = new Set(
+      (await api("GET", `/fields/${def.collection}`)).map((f) => f.field),
+    );
+    for (const campo of def.fields) {
+      if (hay.has(campo.field)) continue;
+      await api("POST", `/fields/${def.collection}`, campo);
+      console.log(`Campo ${def.collection}.${campo.field} creado`);
+    }
     return;
   }
   await api("POST", "/collections", def);

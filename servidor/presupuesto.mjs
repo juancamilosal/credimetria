@@ -266,6 +266,38 @@ export function validarBolsillo(c, hoy) {
   return { bolsillo: b };
 }
 
+const centavos = (n) => Math.round(n * 100) / 100;
+
+/**
+ * Liquidación diaria de un bolsillo, como las cuentas que pagan intereses
+ * cada día (Nu, por ejemplo): al terminar cada día (a la medianoche de
+ * Colombia) el interés de ese día se suma al saldo y desde ahí también
+ * renta. `saldo_fecha` es el día desde el que falta liquidar; si quedaron
+ * varios días sin liquidar se suman uno por uno.
+ * Devuelve los cambios, o null si no hay nada que liquidar.
+ */
+export function liquidarBolsillo(b, hoy) {
+  const desde = b.saldo_fecha;
+  if (!desde || desde >= hoy) return null;
+  const tasa = Number(b.tasa_ea ?? 0);
+  const diaria = tasa > 0 ? Math.pow(1 + tasa / 100, 1 / 365) - 1 : 0;
+  let saldo = Number(b.saldo);
+  let rentado = Number(b.rentado ?? 0);
+  let ultimo = 0;
+  const dias = Math.round((aMs(hoy) - aMs(desde)) / MS_DIA);
+  for (let i = 0; i < dias; i++) {
+    ultimo = saldo > 0 ? centavos(saldo * diaria) : 0;
+    saldo = centavos(saldo + ultimo);
+    rentado = centavos(rentado + ultimo);
+  }
+  return {
+    saldo,
+    saldo_fecha: hoy,
+    rentado,
+    ultimo_rendimiento: ultimo,
+  };
+}
+
 /** De qué es cada ingreso fijo del mes. Los egresos usan TIPOS_RECORDATORIO. */
 export const CATEGORIAS_INGRESO = {
   salario: "Salario",
@@ -417,7 +449,13 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const num = (x) => (x == null ? x : Number(x));
   const mov = (m) => ({ ...m, monto: num(m.monto) });
   const rec = (r) => ({ ...r, monto: num(r.monto) });
-  const bol = (b) => ({ ...b, saldo: num(b.saldo), tasa_ea: num(b.tasa_ea) });
+  const bol = (b) => ({
+    ...b,
+    saldo: num(b.saldo),
+    tasa_ea: num(b.tasa_ea),
+    rentado: num(b.rentado) ?? 0,
+    ultimo_rendimiento: num(b.ultimo_rendimiento) ?? 0,
+  });
   const usu = (u) => u && { ...u, tasa_ea: num(u.tasa_ea) ?? 0 };
   const U = "usuarios_presupuesto";
   const M = "movimientos_presupuesto";
@@ -426,7 +464,8 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const P = "partidas_presupuesto";
   const CAMPOS_PAR = "id,tipo,categoria,concepto,monto,dia,recordatorio";
   const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
-  const CAMPOS_BOL = "id,nombre,saldo,tasa_ea,saldo_fecha";
+  const CAMPOS_BOL =
+    "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
   const CAMPOS_MOV = "id,fecha,tipo,concepto,monto";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
@@ -538,6 +577,30 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       ),
     borrarBolsillo: (id) =>
       api("DELETE", `/items/${B}/${encodeURIComponent(id)}`),
+    /** Los bolsillos con días sin liquidar (de todas las cuentas). */
+    bolsillosPorLiquidar: async (hoy) =>
+      (
+        await api(
+          "GET",
+          `/items/${B}?limit=-1&fields=${CAMPOS_BOL}&filter=${filtro({ saldo_fecha: { _lt: hoy }, tasa_ea: { _gt: 0 }, saldo: { _gt: 0 } })}`,
+        )
+      ).map(bol),
+    /**
+     * Guarda la liquidación solo si nadie la guardó antes (`saldo_fecha`
+     * sigue siendo `fechaAnterior`); así no se suma dos veces el mismo día.
+     */
+    guardarLiquidacion: async (id, fechaAnterior, cambios) =>
+      (
+        await api("PATCH", `/items/${B}?fields=id`, {
+          query: {
+            filter: {
+              id: { _eq: id },
+              saldo_fecha: { _eq: fechaAnterior },
+            },
+          },
+          data: cambios,
+        })
+      ).length > 0,
     partidas: async (usuario) =>
       (
         await api(
@@ -829,7 +892,36 @@ const bolsilloPublico = (b) => ({
   saldo: Number(b.saldo),
   tasaEA: Number(b.tasa_ea ?? 0),
   saldoFecha: b.saldo_fecha,
+  rentado: Number(b.rentado ?? 0),
+  ultimoRendimiento: Number(b.ultimo_rendimiento ?? 0),
 });
+
+/** Liquida un bolsillo si le faltan días y devuelve cómo quedó. */
+async function alDia(almacen, b, hoy) {
+  const cambios = liquidarBolsillo(b, hoy);
+  if (!cambios) return b;
+  await almacen.guardarLiquidacion(b.id, b.saldo_fecha, cambios);
+  return { ...b, ...cambios };
+}
+
+/**
+ * Liquida todos los bolsillos con días pendientes (corre cada hora con los
+ * recordatorios, así la liquidación de la noche queda guardada aunque la
+ * persona no entre). Devuelve cuántos liquidó.
+ */
+export async function liquidarBolsillos({ almacen, ahora = new Date() }) {
+  const { hoy } = ahoraColombia(ahora);
+  let n = 0;
+  for (const b of await almacen.bolsillosPorLiquidar(hoy)) {
+    const cambios = liquidarBolsillo(b, hoy);
+    if (
+      cambios &&
+      (await almacen.guardarLiquidacion(b.id, b.saldo_fecha, cambios))
+    )
+      n++;
+  }
+  return n;
+}
 
 /** La partida como la ve el navegador, con su recordatorio si existe. */
 const partidaPublica = (p, rec) => ({
@@ -1311,7 +1403,12 @@ export function rutasPresupuesto(
     "/bolsillos",
     conSesion,
     envolver(async (req, res) => {
-      const lista = await almacen.bolsillos(req.usuario.id);
+      const { hoy } = ahoraColombia(ahora());
+      const lista = await Promise.all(
+        (await almacen.bolsillos(req.usuario.id)).map((b) =>
+          alDia(almacen, b, hoy),
+        ),
+      );
       res.json({ bolsillos: lista.map(bolsilloPublico) });
     }),
   );
@@ -1327,6 +1424,8 @@ export function rutasPresupuesto(
         return res.status(400).json({ error: "maximo" });
       const nuevo = await almacen.crearBolsillo({
         ...v.bolsillo,
+        rentado: 0,
+        ultimo_rendimiento: 0,
         usuario: req.usuario.id,
       });
       res.status(201).json({ bolsillo: bolsilloPublico(nuevo) });
@@ -1342,10 +1441,21 @@ export function rutasPresupuesto(
       const { hoy } = ahoraColombia(ahora());
       const v = validarBolsillo(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
-      const cambios = { ...v.bolsillo };
-      // La fecha del saldo solo cambia si cambia el saldo.
-      if (Number(actual.saldo) === cambios.saldo)
-        cambios.saldo_fecha = actual.saldo_fecha ?? hoy;
+      // Primero se liquidan los días pendientes con la tasa que tenía.
+      const base = { ...actual, ...(liquidarBolsillo(actual, hoy) ?? {}) };
+      const cambios = {
+        ...v.bolsillo,
+        saldo_fecha: base.saldo_fecha ?? hoy,
+        rentado: Number(base.rentado ?? 0),
+        ultimo_rendimiento: Number(base.ultimo_rendimiento ?? 0),
+      };
+      // Si la pantalla manda el saldo de antes de la liquidación (estaba
+      // abierta desde ayer), no se pierde el interés de la noche.
+      if (
+        cambios.saldo === Number(actual.saldo) ||
+        cambios.saldo === Number(base.saldo)
+      )
+        cambios.saldo = Number(base.saldo);
       const b2 = await almacen.cambiarBolsillo(req.params.id, cambios);
       res.json({ bolsillo: bolsilloPublico(b2) });
     }),
@@ -1503,6 +1613,11 @@ export function rutasPresupuesto(
   if (listo && revisarCada > 0) {
     const revisar = () =>
       limpiarSinConfirmar(almacen, ahora())
+        .then(() => liquidarBolsillos({ almacen, ahora: ahora() }))
+        .then(
+          (n) =>
+            n && console.log(`Presupuesto: ${n} bolsillo(s) liquidado(s).`),
+        )
         .then(() => revisarRecordatorios({ almacen, mandar, ahora: ahora() }))
         .then(
           (n) =>

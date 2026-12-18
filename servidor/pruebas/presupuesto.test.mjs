@@ -15,6 +15,8 @@ import {
   siguientePago,
   validarRecordatorio,
   proximoDia,
+  liquidarBolsillo,
+  liquidarBolsillos,
 } from "../presupuesto.mjs";
 
 const SECRETO = "s".repeat(40);
@@ -86,6 +88,15 @@ function almacenMemoria() {
     },
     cambiarBolsillo: async (i, d) => Object.assign(B.get(i), d),
     borrarBolsillo: async (i) => B.delete(i),
+    bolsillosPorLiquidar: async (hoy) =>
+      [...B.values()].filter(
+        (b) => b.saldo_fecha < hoy && b.tasa_ea > 0 && b.saldo > 0,
+      ),
+    guardarLiquidacion: async (i, fecha, d) => {
+      if (B.get(i)?.saldo_fecha !== fecha) return false;
+      Object.assign(B.get(i), d);
+      return true;
+    },
     partidas: async (u) => de(P, u),
     partidaDe: async (u, i) => (P.get(i)?.usuario === u ? P.get(i) : null),
     crearPartida: async (d) => {
@@ -501,6 +512,92 @@ test("bolsillos: varios saldos con su tasa, cada quien los suyos", async () => {
       ).status,
       404,
     );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("liquidación diaria: el interés de cada día se suma en la noche", () => {
+  const b = { saldo: 1_000_000, tasa_ea: 9.25, saldo_fecha: "2026-12-18" };
+  // El mismo día no se suma nada.
+  assert.equal(liquidarBolsillo(b, "2026-12-18"), null);
+  const diaria = Math.pow(1.0925, 1 / 365) - 1;
+  const uno = liquidarBolsillo(b, "2026-12-19");
+  assert.equal(
+    uno.ultimo_rendimiento,
+    Math.round(1_000_000 * diaria * 100) / 100,
+  );
+  assert.equal(uno.saldo, 1_000_000 + uno.ultimo_rendimiento);
+  assert.equal(uno.saldo_fecha, "2026-12-19");
+  // Tres noches seguidas: interés sobre interés, día por día.
+  const tres = liquidarBolsillo(b, "2026-12-21");
+  let saldo = 1_000_000;
+  for (let i = 0; i < 3; i++)
+    saldo =
+      Math.round((saldo + Math.round(saldo * diaria * 100) / 100) * 100) / 100;
+  assert.equal(tres.saldo, saldo);
+  assert.equal(tres.rentado, Math.round((saldo - 1_000_000) * 100) / 100);
+  // Sin tasa solo avanza la fecha.
+  const sin = liquidarBolsillo({ ...b, tasa_ea: 0 }, "2026-12-20");
+  assert.equal(sin.saldo, 1_000_000);
+  assert.equal(sin.rentado, 0);
+});
+
+test("liquidación diaria: la ruta, la revisión de cada hora y no sumar dos veces", async () => {
+  let dias = 0;
+  const reloj = () => new Date(Date.now() + dias * 86_400_000);
+  const s = await servidor({ ahora: reloj });
+  try {
+    await conCuenta(s);
+    const a = (
+      await s.pedir("POST", "/bolsillos", {
+        nombre: "Cajita Nu",
+        saldo: 2_000_000,
+        tasaEA: 9.25,
+      })
+    ).datos.bolsillo;
+    assert.equal(a.rentado, 0);
+    // Pasa una noche: la revisión de cada hora lo liquida una sola vez.
+    dias = 1;
+    assert.equal(
+      await liquidarBolsillos({ almacen: s.almacen, ahora: reloj() }),
+      1,
+    );
+    assert.equal(
+      await liquidarBolsillos({ almacen: s.almacen, ahora: reloj() }),
+      0,
+    );
+    const [b] = (await s.pedir("GET", "/bolsillos")).datos.bolsillos;
+    assert.ok(b.ultimoRendimiento > 400 && b.ultimoRendimiento < 500);
+    assert.equal(b.saldo, 2_000_000 + b.ultimoRendimiento);
+    assert.equal(b.rentado, b.ultimoRendimiento);
+    // Otra noche sin revisión: al abrir la página se liquida.
+    dias = 2;
+    const [c] = (await s.pedir("GET", "/bolsillos")).datos.bolsillos;
+    assert.ok(c.saldo > b.saldo);
+    assert.equal(c.rentado, Math.round((c.saldo - 2_000_000) * 100) / 100);
+    // La pantalla abierta desde antes manda el saldo viejo al cambiar el
+    // nombre: no se pierde lo liquidado.
+    dias = 3;
+    const d = (
+      await s.pedir("PATCH", `/bolsillos/${a.id}`, {
+        nombre: "Cajita",
+        saldo: c.saldo,
+        tasaEA: 9.25,
+      })
+    ).datos.bolsillo;
+    assert.ok(d.saldo > c.saldo);
+    assert.equal(d.nombre, "Cajita");
+    // Si escribe un saldo nuevo, ese queda y lo rentado se guarda.
+    const e = (
+      await s.pedir("PATCH", `/bolsillos/${a.id}`, {
+        nombre: "Cajita",
+        saldo: 3_000_000,
+        tasaEA: 9.25,
+      })
+    ).datos.bolsillo;
+    assert.equal(e.saldo, 3_000_000);
+    assert.equal(e.rentado, d.rentado);
   } finally {
     s.cerrar();
   }

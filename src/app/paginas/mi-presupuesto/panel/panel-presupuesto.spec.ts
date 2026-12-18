@@ -67,6 +67,8 @@ describe('PanelPresupuesto', () => {
           saldo: 1_000_000,
           tasaEA: 9.5,
           saldoFecha: hoy,
+          rentado: 4_950,
+          ultimoRendimiento: 247.5,
         },
         {
           id: 'b2',
@@ -74,6 +76,8 @@ describe('PanelPresupuesto', () => {
           saldo: 5_000_000,
           tasaEA: 11,
           saldoFecha: hoy,
+          rentado: 0,
+          ultimoRendimiento: 0,
         },
       ],
     });
@@ -184,6 +188,19 @@ describe('PanelPresupuesto', () => {
     ).toBe('11');
   });
 
+  it('bolsillos: muestra lo que se sumó anoche y lo que se suma esta noche', async () => {
+    const { html } = await crear();
+    const total = html.querySelector('.total')!.textContent!;
+    expect(total).toContain('Anoche se sumaron +$248');
+    expect(total).toContain('Esta noche se suman');
+    const filas = html.querySelectorAll('.bolsillo');
+    expect(filas[0].textContent).toContain('Anoche se sumaron +$248');
+    expect(filas[0].textContent).toContain('en total +$4.950');
+    expect(filas[1].textContent).toContain(
+      'El interés de hoy se suma esta noche',
+    );
+  });
+
   it('un bolsillo cambiado se guarda solo', async () => {
     jasmine.clock().install();
     try {
@@ -201,9 +218,23 @@ describe('PanelPresupuesto', () => {
         saldo: 1_000_000,
         tasaEA: 10,
       });
+      // El servidor ya había sumado la liquidación de la noche.
       pedido.flush({
-        bolsillo: { id: 'b1', ...pedido.request.body, saldoFecha: hoy },
+        bolsillo: {
+          id: 'b1',
+          ...pedido.request.body,
+          saldo: 1_000_260.12,
+          saldoFecha: hoy,
+          rentado: 5_210.12,
+          ultimoRendimiento: 260.12,
+        },
       });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(
+        html.querySelectorAll<HTMLInputElement>('input[id^=bSaldo]')[0].value,
+      ).toBe('1.000.260,12');
     } finally {
       jasmine.clock().uninstall();
     }

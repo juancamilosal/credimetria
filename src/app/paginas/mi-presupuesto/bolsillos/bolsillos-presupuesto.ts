@@ -19,7 +19,6 @@ import {
   leerMonto,
   leerTasa,
   rendimientoDelDia,
-  rentadoDesde,
 } from '../../../core/utilidades/presupuesto';
 
 /** Un bolsillo como se edita en pantalla (los números como texto). */
@@ -29,15 +28,12 @@ interface Fila {
   saldo: string;
   tasa: string;
   saldoFecha: string | null;
+  rentado: number;
+  ultimo: number;
   estado: '' | 'guardando' | 'guardado' | 'error';
 }
 
 const PESOS = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
-const FECHA = new Intl.DateTimeFormat('es-CO', {
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'UTC',
-});
 
 /** 1285460.86 → "1.285.460,86"; 9.5 → "9,5". */
 const textoNumero = (n: number) => (n ? PESOS.format(n) : '');
@@ -49,13 +45,17 @@ const aFila = (b: Bolsillo): Fila => ({
   saldo: textoNumero(b.saldo),
   tasa: textoTasa(b.tasaEA),
   saldoFecha: b.saldoFecha,
+  rentado: b.rentado ?? 0,
+  ultimo: b.ultimoRendimiento ?? 0,
   estado: '',
 });
 
 /**
  * Bolsillos: dónde tiene la persona su plata (cuenta de ahorros, CDT, Nequi…),
- * cada uno con el saldo que ella escribe y su tasa E.A. Arriba, el total y lo
- * que rentan al día. Cada cambio se guarda solo, un momento después.
+ * cada uno con su saldo y su tasa E.A. Como en las cuentas que pagan
+ * intereses diarios, el servidor liquida cada noche: el interés del día se
+ * suma al saldo a la medianoche. Cada cambio se guarda solo, un momento
+ * después.
  */
 @Component({
   selector: 'app-bolsillos-presupuesto',
@@ -98,8 +98,10 @@ export class BolsillosPresupuesto implements OnInit {
         fila: f,
         saldo,
         tasa,
+        /** Lo que se suma esta noche. */
         alDia: rendimientoDelDia(saldo, tasa),
-        rentado: rentadoDesde(saldo, tasa, f.saldoFecha ?? this.hoy, this.hoy),
+        /** Lo que se sumó anoche (solo si ya se liquidó hoy). */
+        anoche: f.saldoFecha === this.hoy ? f.ultimo : 0,
       };
     }),
   );
@@ -108,8 +110,9 @@ export class BolsillosPresupuesto implements OnInit {
     const c = this.calculadas();
     const saldo = c.reduce((s, b) => s + b.saldo, 0);
     const alDia = c.reduce((s, b) => s + b.alDia, 0);
-    const rentado = c.reduce((s, b) => s + b.rentado, 0);
-    return { saldo, alDia, alMes: alDia * 30, rentado };
+    const rentado = c.reduce((s, b) => s + b.fila.rentado, 0);
+    const anoche = c.reduce((s, b) => s + b.anoche, 0);
+    return { saldo, alDia, alMes: alDia * 30, rentado, anoche };
   });
 
   protected readonly nuevoValido = computed(
@@ -135,10 +138,6 @@ export class BolsillosPresupuesto implements OnInit {
     }
   }
 
-  protected fechaCorta(fecha: string): string {
-    return FECHA.format(new Date(`${fecha}T00:00:00Z`)).replace('.', '');
-  }
-
   /** Cambia un campo y lo guarda 800 ms después de la última tecla. */
   protected cambiar(
     id: string,
@@ -161,15 +160,29 @@ export class BolsillosPresupuesto implements OnInit {
     const tasa = f.tasa.trim() ? leerTasa(f.tasa) : 0;
     if (!f.nombre.trim() || tasa === null) return;
     this.marcar(id, 'guardando');
+    const espera = this.esperas.get(id);
     try {
       const b = await this.presupuesto.guardarBolsillo(
         { nombre: f.nombre.trim(), saldo: leerMonto(f.saldo), tasaEA: tasa },
         id,
       );
+      // Si mientras tanto no siguió escribiendo y el servidor sumó la
+      // liquidación de la noche, se muestra el saldo nuevo.
+      const escribiendo = this.esperas.get(id) !== espera;
       this.filas.update((l) =>
         l.map((x) =>
           x.id === id
-            ? { ...x, saldoFecha: b.saldoFecha, estado: 'guardado' }
+            ? {
+                ...x,
+                saldo:
+                  !escribiendo && b.saldo !== leerMonto(x.saldo)
+                    ? textoNumero(b.saldo)
+                    : x.saldo,
+                saldoFecha: b.saldoFecha,
+                rentado: b.rentado,
+                ultimo: b.ultimoRendimiento,
+                estado: 'guardado',
+              }
             : x,
         ),
       );

@@ -543,15 +543,25 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   salió, tienes) y ya no calculan rendimiento. Hasta 20.000 movimientos por
   cuenta.
 - **Bolsillos** (18 dic 2026; `mi-presupuesto/bolsillos/`, arriba en el
-  panel): dónde tiene la persona su plata (cuenta de ahorros, CDT, Nequi…),
-  cada uno con nombre, saldo que ella escribe y tasa E.A.; se editan en la
-  misma fila y se guardan solos 800 ms después. Arriba, el total, lo que
-  rentan al día y ≈ al mes (tasa diaria = (1 + E.A.)^(1/365) − 1), y por
-  bolsillo lo que ha rentado desde el día en que se escribió el saldo
-  (`saldo_fecha`, interés compuesto; `rentadoDesde` en
-  `core/utilidades/presupuesto.ts`). Son aparte de los movimientos: los
+  panel): dónde tiene la persona su plata (cuenta de ahorros, CDT, cajita de
+  Nu…), cada uno con nombre, saldo y tasa E.A.; se editan en la misma fila y
+  se guardan solos 800 ms después. Son aparte de los movimientos: los
   movimientos no les suman ni restan. Hasta 30 por cuenta. Rutas
   `GET/POST /bolsillos` y `PATCH/DELETE /bolsillos/:id`.
+- **Liquidación diaria de los bolsillos** (18 dic 2026), como las cuentas que
+  pagan intereses cada día: el interés del día (tasa diaria = (1 + E.A.)^(1/365)
+  − 1, redondeado a centavos) se suma al saldo a la medianoche de Colombia y
+  desde ahí también renta; durante el día el saldo no cambia.
+  `liquidarBolsillo` en `servidor/presupuesto.mjs` suma uno por uno los días
+  pendientes desde `saldo_fecha` y guarda `rentado` (todo lo sumado) y
+  `ultimo_rendimiento` (lo de anoche). La revisión de cada hora liquida todos
+  los bolsillos (`liquidarBolsillos`) y `GET /bolsillos` liquida los de la
+  persona si faltaba; el guardado es condicional (`saldo_fecha` igual al de
+  antes) para que un mismo día nunca se sume dos veces. Al cambiar un
+  bolsillo primero se liquida con la tasa que tenía; si la pantalla manda el
+  saldo de antes de la liquidación no se pierde el interés, y si la persona
+  escribe otro saldo ese queda. En pantalla: "Esta noche se suman", "Anoche
+  se sumaron" y el total sumado por bolsillo.
 - **Resumen** (18 dic 2026; `mi-presupuesto/resumen/`, pestaña Resumen):
   el mes elegido con lo que entró, lo que se gastó (y si fue más o menos que
   el mes anterior), el balance y qué parte se ahorró; gráfica de barras de
@@ -595,13 +605,14 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   contraseña; en Directus se borra en cascada).
 - **Directus:** colecciones `usuarios_presupuesto`,
   `movimientos_presupuesto`, `recordatorios_presupuesto`,
-  `bolsillos_presupuesto` (nombre, saldo, tasa_ea, saldo_fecha) y
+  `bolsillos_presupuesto` (nombre, saldo, tasa_ea, saldo_fecha, rentado,
+  ultimo_rendimiento) y
   `partidas_presupuesto` (tipo, categoria, concepto, monto, dia,
   recordatorio), la política
   "Servidor presupuesto" y el usuario `servidor-presupuesto@credimetria.com`.
   Se crean con `DIRECTUS_ADMIN_TOKEN=… node servidor/scripts/crear-presupuesto.mjs --token-en <archivo>`
   (el token del usuario queda en el archivo, nunca en pantalla). Se puede
-  correr otra vez: solo crea lo que falta (así se agregaron los bolsillos y las partidas);
+  correr otra vez: solo crea lo que falta, también campos nuevos en colecciones que ya existen (así se agregaron los bolsillos, las partidas y los campos de la liquidación diaria);
   `--token-en` solo hace falta la primera vez. El campo `tasa_ea` de
   `usuarios_presupuesto` quedó de antes y ya no se usa.
 - **Variables del servidor:** `PRESUPUESTO_TOKEN` (token de ese usuario) y
