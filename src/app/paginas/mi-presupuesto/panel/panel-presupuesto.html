@@ -104,7 +104,9 @@
         aria-labelledby="tituloNuevo"
       >
         <div class="nuevo-cabeza">
-          <h2 id="tituloNuevo">Anotar movimiento</h2>
+          <h2 id="tituloNuevo">
+            {{ editando() ? "Editar movimiento" : "Anotar movimiento" }}
+          </h2>
           <button
             class="cerrar-hoja"
             type="button"
@@ -213,8 +215,23 @@
           type="submit"
           [disabled]="guardando()"
         >
-          {{ guardando() ? "Guardando…" : "Anotar" }}
+          {{
+            guardando()
+              ? "Guardando…"
+              : editando()
+                ? "Guardar cambios"
+                : "Anotar"
+          }}
         </button>
+        @if (editando()) {
+          <button
+            class="btn btn-borde"
+            type="button"
+            (click)="cancelarEdicion()"
+          >
+            Cancelar
+          </button>
+        }
       </form>
 
       <!-- Días del mes -->
@@ -230,6 +247,9 @@
             Ver también los días sin movimientos
           </label>
         </div>
+        @if (dias().length) {
+          <p class="nota pista">Toca un movimiento para editarlo.</p>
+        }
 
         @for (d of dias(); track d.fecha) {
           <article class="dia">
@@ -239,7 +259,7 @@
             @if (d.movimientos.length) {
               <ul class="movs">
                 @for (m of d.movimientos; track m.id) {
-                  <li class="mov">
+                  <li class="mov" [class.editando]="editando()?.id === m.id">
                     <span
                       class="mov-icono"
                       [class.ingreso]="m.tipo === 'ingreso'"
@@ -247,7 +267,19 @@
                     >
                       {{ m.tipo === "ingreso" ? "+" : "−" }}
                     </span>
-                    <span class="mov-texto">
+                    <button
+                      class="mov-texto"
+                      type="button"
+                      [attr.aria-label]="
+                        'Editar ' +
+                        m.concepto +
+                        ', ' +
+                        (m.tipo === 'ingreso' ? 'ingreso de ' : 'gasto de ') +
+                        (m.monto | pesosExactos)
+                      "
+                      title="Editar"
+                      (click)="editar(m)"
+                    >
                       <span class="mov-concepto">{{ m.concepto }}</span>
                       <span
                         class="mov-monto cifra"
@@ -255,7 +287,7 @@
                         >{{ m.tipo === "ingreso" ? "+" : "−"
                         }}{{ m.monto | pesosExactos }}</span
                       >
-                    </span>
+                    </button>
                     <button
                       class="borrar"
                       type="button"

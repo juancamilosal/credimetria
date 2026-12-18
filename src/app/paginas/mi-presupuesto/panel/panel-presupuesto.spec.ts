@@ -132,6 +132,62 @@ describe('PanelPresupuesto', () => {
     expect(html.querySelectorAll('.mov').length).toBe(2);
   });
 
+  it('edita un movimiento: lo pone en el formulario y lo guarda', async () => {
+    const { fixture, http, html } = await crear();
+    html.querySelector<HTMLButtonElement>('.mov-texto')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(html.querySelector('#tituloNuevo')!.textContent).toContain(
+      'Editar movimiento',
+    );
+    expect(html.querySelector('.mov')!.classList).toContain('editando');
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    expect(campo.value).toContain('4.200.000');
+    campo.value = '4.350.000,5';
+    campo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos/m1');
+    expect(pedido.request.method).toBe('PATCH');
+    expect(pedido.request.body).toEqual({
+      fecha: `${mes}-01`,
+      tipo: 'ingreso',
+      concepto: 'Salario',
+      monto: 4_350_000.5,
+    });
+    pedido.flush({ movimiento: { id: 'm1', ...pedido.request.body } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(html.querySelectorAll('.mov').length).toBe(1);
+    expect(html.querySelector('.mov-monto')!.textContent).toContain(
+      '4.350.000,50',
+    );
+    expect(html.querySelector('#tituloNuevo')!.textContent).toContain(
+      'Anotar movimiento',
+    );
+  });
+
+  it('cancelar la edición deja el formulario vacío', async () => {
+    const { fixture, html } = await crear();
+    html.querySelector<HTMLButtonElement>('.mov-texto')!.click();
+    fixture.detectChanges();
+    const cancelar = [
+      ...html.querySelectorAll<HTMLButtonElement>('.nuevo button'),
+    ].find((b) => b.textContent!.trim() === 'Cancelar')!;
+    cancelar.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(html.querySelector('#tituloNuevo')!.textContent).toContain(
+      'Anotar movimiento',
+    );
+    expect(html.querySelector<HTMLInputElement>('#ppMonto')!.value).toBe('');
+    expect(html.querySelector('.mov.editando')).toBeNull();
+  });
+
   it('celular: "+ Anotar" abre la hoja y al anotar se cierra', async () => {
     const { fixture, http, html } = await crear();
     const hoja = () => html.querySelector('form.nuevo')!;

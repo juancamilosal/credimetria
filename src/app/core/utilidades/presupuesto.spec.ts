@@ -1,6 +1,7 @@
 import {
   Movimiento,
   finDeMes,
+  masRecientePrimero,
   hoyColombia,
   rendimientoDelDia,
   resumenMes,
@@ -21,6 +22,38 @@ const mov = (
 ): Movimiento => ({ id: fecha + monto, fecha, tipo, concepto, monto });
 
 describe('presupuesto', () => {
+  it('los movimientos de un día van del último anotado al primero', () => {
+    const m = (id: string, creado?: string): Movimiento => ({
+      id,
+      fecha: '2026-12-18',
+      tipo: 'retiro',
+      concepto: id,
+      monto: 1,
+      creado,
+    });
+    const lista = [
+      m('Mercado', '2026-12-18T13:23:27.371Z'),
+      m('Transporte', '2026-12-18T14:06:17.334Z'),
+      m('Arriendo', '2026-12-18T13:49:48.281Z'),
+    ];
+    expect(masRecientePrimero(lista).map((x) => x.id)).toEqual([
+      'Transporte',
+      'Arriendo',
+      'Mercado',
+    ]);
+    // Sin hora, el último que llegó va primero.
+    expect(masRecientePrimero([m('a'), m('b')]).map((x) => x.id)).toEqual([
+      'b',
+      'a',
+    ]);
+    const r = resumenMes(lista, 0, 2026, 12, '2026-12-18');
+    expect(r.dias[0].movimientos.map((x) => x.id)).toEqual([
+      'Transporte',
+      'Arriendo',
+      'Mercado',
+    ]);
+  });
+
   it('la tasa diaria compuesta 365 veces da la E.A.', () => {
     const r = tasaDiaria(10);
     expect(Math.pow(1 + r, 365) - 1).toBeCloseTo(0.1, 10);

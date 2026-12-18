@@ -449,7 +449,12 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const uno = async (col, f) =>
     (await api("GET", `/items/${col}?limit=1&filter=${filtro(f)}`))[0] ?? null;
   const num = (x) => (x == null ? x : Number(x));
-  const mov = (m) => ({ ...m, monto: num(m.monto) });
+  // `creado` es la fecha y hora en que se anotó: ordena los del mismo día.
+  const mov = ({ date_created, ...m }) => ({
+    ...m,
+    monto: num(m.monto),
+    creado: date_created ?? null,
+  });
   const rec = (r) => ({ ...r, monto: num(r.monto) });
   const bol = (b) => ({
     ...b,
@@ -469,7 +474,7 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
   const CAMPOS_BOL =
     "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
-  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto";
+  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto,date_created";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
   return {

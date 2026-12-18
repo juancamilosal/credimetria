@@ -258,6 +258,24 @@ export class PresupuestoService {
     return r.movimiento;
   }
 
+  async cambiarMovimiento(
+    id: string,
+    m: {
+      fecha: string;
+      tipo: TipoMovimiento;
+      concepto: string;
+      monto: number;
+    },
+  ): Promise<Movimiento> {
+    const r = await firstValueFrom(
+      this.http.patch<{ movimiento: Movimiento }>(
+        `${this.api}/movimientos/${encodeURIComponent(id)}`,
+        m,
+      ),
+    );
+    return r.movimiento;
+  }
+
   async borrarMovimiento(id: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${this.api}/movimientos/${encodeURIComponent(id)}`),

@@ -253,8 +253,18 @@ h3 {
   color: var(--cm-ahorro-700);
 }
 
-/* Concepto y valor: si no caben juntos, el valor baja a su propia línea */
+/* Concepto y valor (se tocan para editar): si no caben juntos, el valor baja
+   a su propia línea */
 .mov-texto {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin: -6px -8px;
+  cursor: pointer;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -274,6 +284,24 @@ h3 {
   font-weight: 700;
   white-space: nowrap;
   color: var(--cm-error);
+}
+
+.mov-texto:hover {
+  background: var(--cm-fondo);
+}
+
+.mov-texto:focus-visible {
+  outline: 2px solid var(--cm-marca-600);
+  outline-offset: 0;
+}
+
+/* El movimiento que está en el formulario */
+.mov.editando {
+  background: var(--cm-marca-100);
+}
+
+.pista {
+  margin-top: -4px;
 }
 
 .mov-monto.ingreso {

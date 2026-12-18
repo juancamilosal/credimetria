@@ -630,6 +630,14 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   caben juntos, el valor baja a su propia línea (`.mov-texto`); en los
   bolsillos el saldo y la tasa van a lo ancho, y en "Tu presupuesto vs. lo
   real" el detalle baja debajo del valor.
+- **Orden y edición de movimientos:** los días van del más reciente al más
+  viejo y, dentro de cada día, el último movimiento anotado va primero. La
+  hora se toma de `date_created` de Directus (la API la devuelve como
+  `creado`); en pantalla solo se ve la fecha (`masRecientePrimero` en
+  `core/utilidades/presupuesto.ts`). Tocar un movimiento lo pone en el
+  formulario ("Editar movimiento", "Guardar cambios" y "Cancelar"; en
+  celular abre la hoja) y se guarda con `PATCH /api/presupuesto/movimientos/:id`,
+  que conserva la hora en que se anotó.
 - **Movimientos en celular** (≤ 700 px; en computador no cambia): lo
   primero son el mes, una línea con "Tienes $X" y los días con sus
   movimientos (retiros en rojo, ingresos en verde y el saldo del día en azul,

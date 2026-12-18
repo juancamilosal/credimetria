@@ -31,6 +31,11 @@ const DIA = new Intl.DateTimeFormat('es-CO', {
   timeZone: 'UTC',
 });
 
+/** El valor para el campo de monto: 1285460.86 → "1.285.460,86". */
+const MONTO_CAMPO = new Intl.NumberFormat('es-CO', {
+  maximumFractionDigits: 2,
+});
+
 /** Valor del selector de concepto que deja escribir uno propio. */
 const OTRO = '__otro';
 
@@ -70,6 +75,8 @@ export class PanelPresupuesto implements OnInit {
   protected readonly todosLosDias = signal(false);
   /** En celular: si la hoja para anotar un movimiento está abierta. */
   protected readonly hojaAbierta = signal(false);
+  /** El movimiento que se está editando en el formulario, si hay uno. */
+  protected readonly editando = signal<Movimiento | null>(null);
 
   protected readonly anios = computed(() => {
     const actual = Number(this.hoy.slice(0, 4));
@@ -170,29 +177,77 @@ export class PanelPresupuesto implements OnInit {
     }
     if (this.guardando()) return;
     this.guardando.set(true);
+    const datos = {
+      fecha: this.fecha(),
+      tipo: this.tipo(),
+      concepto: this.concepto().trim().slice(0, 80),
+      monto: leerMonto(this.monto()),
+    };
+    const editado = this.editando();
     try {
-      const nuevo = await this.presupuesto.crearMovimiento({
-        fecha: this.fecha(),
-        tipo: this.tipo(),
-        concepto: this.concepto().trim().slice(0, 80),
-        monto: leerMonto(this.monto()),
-      });
-      this.movimientos.update((l) => [...l, nuevo]);
-      // Se ve el mes del movimiento que se acaba de anotar.
-      this.anio.set(Number(nuevo.fecha.slice(0, 4)));
-      this.mes.set(Number(nuevo.fecha.slice(5, 7)));
-      this.conceptoElegido.set('');
-      this.conceptoOtro.set('');
-      this.monto.set('');
-      this.intento.set(false);
+      const guardado = editado
+        ? await this.presupuesto.cambiarMovimiento(editado.id, datos)
+        : await this.presupuesto.crearMovimiento(datos);
+      this.movimientos.update((l) =>
+        editado
+          ? l.map((m) =>
+              m.id === editado.id
+                ? { ...guardado, creado: guardado.creado ?? m.creado }
+                : m,
+            )
+          : [...l, guardado],
+      );
+      // Se ve el mes del movimiento que se acaba de guardar.
+      this.anio.set(Number(guardado.fecha.slice(0, 4)));
+      this.mes.set(Number(guardado.fecha.slice(5, 7)));
+      this.vaciarFormulario();
       if (this.hojaAbierta()) this.cerrarHoja();
     } catch {
       this.errorGuardar.set(
-        'No pudimos guardar el movimiento. Intenta de nuevo.',
+        editado
+          ? 'No pudimos guardar los cambios. Intenta de nuevo.'
+          : 'No pudimos guardar el movimiento. Intenta de nuevo.',
       );
     } finally {
       this.guardando.set(false);
     }
+  }
+
+  /** Pone el movimiento en el formulario para cambiarlo. */
+  protected editar(m: Movimiento): void {
+    this.editando.set(m);
+    this.tipo.set(m.tipo);
+    this.monto.set(MONTO_CAMPO.format(m.monto));
+    if (CONCEPTOS_SUGERIDOS[m.tipo].includes(m.concepto)) {
+      this.conceptoElegido.set(m.concepto);
+      this.conceptoOtro.set('');
+    } else {
+      this.conceptoElegido.set(OTRO);
+      this.conceptoOtro.set(m.concepto);
+    }
+    this.fecha.set(m.fecha);
+    this.intento.set(false);
+    this.errorGuardar.set(null);
+    this.abrirHoja();
+  }
+
+  /** Deja de editar sin guardar y el formulario vuelve a "Anotar". */
+  protected cancelarEdicion(): void {
+    if (!this.editando()) return;
+    this.vaciarFormulario();
+    this.cerrarHoja();
+  }
+
+  private vaciarFormulario(): void {
+    if (this.editando()) {
+      this.editando.set(null);
+      this.fecha.set(this.hoy);
+    }
+    this.conceptoElegido.set('');
+    this.conceptoOtro.set('');
+    this.monto.set('');
+    this.intento.set(false);
+    this.errorGuardar.set(null);
   }
 
   /** Celular: abre la hoja para anotar y pone el cursor en el valor. */
@@ -202,6 +257,8 @@ export class PanelPresupuesto implements OnInit {
   }
 
   protected cerrarHoja(): void {
+    // Cerrar la hoja mientras se edita es cancelar la edición.
+    if (this.editando()) this.vaciarFormulario();
     if (!this.hojaAbierta()) return;
     this.hojaAbierta.set(false);
     setTimeout(() =>
@@ -220,6 +277,7 @@ export class PanelPresupuesto implements OnInit {
     try {
       await this.presupuesto.borrarMovimiento(m.id);
       this.movimientos.update((l) => l.filter((x) => x.id !== m.id));
+      if (this.editando()?.id === m.id) this.cancelarEdicion();
     } catch {
       this.errorGuardar.set('No pudimos borrar el movimiento.');
     }

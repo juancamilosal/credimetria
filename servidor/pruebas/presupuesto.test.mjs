@@ -63,7 +63,7 @@ function almacenMemoria() {
     movimientos: async (u) => de(M, u),
     contarMovimientos: async (u) => de(M, u).length,
     crearMovimiento: async (d) => {
-      const m = { id: id(), ...d };
+      const m = { id: id(), creado: new Date().toISOString(), ...d };
       M.set(m.id, m);
       return m;
     },
@@ -414,6 +414,36 @@ test("movimientos y tasa: cada quien ve solo lo suyo", async () => {
       (await s.pedir("GET", "/movimientos")).datos.movimientos.length,
       1,
     );
+
+    // Editar: cambia los datos y conserva la hora en que se anotó.
+    const creado = m.datos.movimiento.creado;
+    assert.ok(creado);
+    const editado = await s.pedir(
+      "PATCH",
+      `/movimientos/${m.datos.movimiento.id}`,
+      {
+        fecha: "2026-12-02",
+        tipo: "ingreso",
+        concepto: "Sueldo",
+        monto: 4300000.5,
+      },
+    );
+    assert.equal(editado.status, 200);
+    assert.equal(editado.datos.movimiento.concepto, "Sueldo");
+    assert.equal(editado.datos.movimiento.monto, 4300000.5);
+    assert.equal(editado.datos.movimiento.fecha, "2026-12-02");
+    assert.equal(editado.datos.movimiento.creado, creado);
+    assert.equal(
+      (
+        await s.pedir("PATCH", `/movimientos/${m.datos.movimiento.id}`, {
+          fecha: "2026-12-02",
+          tipo: "ingreso",
+          concepto: "",
+          monto: 1,
+        })
+      ).datos.error,
+      "concepto",
+    );
     assert.equal((await s.pedir("PATCH", "/yo", { tasaEA: 8.25 })).status, 200);
     assert.equal((await s.pedir("GET", "/yo")).datos.cuenta.tasaEA, 8.25);
 
@@ -429,6 +459,17 @@ test("movimientos y tasa: cada quien ve solo lo suyo", async () => {
     assert.equal(
       (await s.pedir("GET", "/movimientos")).datos.movimientos.length,
       0,
+    );
+    assert.equal(
+      (
+        await s.pedir("PATCH", `/movimientos/${m.datos.movimiento.id}`, {
+          fecha: "2026-12-02",
+          tipo: "retiro",
+          concepto: "Ajeno",
+          monto: 1,
+        })
+      ).status,
+      404,
     );
     assert.equal(
       (await s.pedir("DELETE", `/movimientos/${m.datos.movimiento.id}`)).status,

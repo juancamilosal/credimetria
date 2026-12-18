@@ -16,6 +16,8 @@ export interface Movimiento {
   tipo: TipoMovimiento;
   concepto: string;
   monto: number;
+  /** Fecha y hora en que se anotó (ISO). Solo sirve para ordenar. */
+  creado?: string | null;
 }
 
 export interface DiaPresupuesto {
@@ -41,6 +43,19 @@ export interface ResumenMes {
 }
 
 const MS_DIA = 86_400_000;
+
+/**
+ * Los movimientos de un día, del último que se anotó al primero (por la hora
+ * en que se guardó; sin hora, por el orden en que llegaron).
+ */
+export function masRecientePrimero(lista: readonly Movimiento[]): Movimiento[] {
+  return lista
+    .map((m, i) => ({ m, i }))
+    .sort(
+      (a, b) => (b.m.creado ?? '').localeCompare(a.m.creado ?? '') || b.i - a.i,
+    )
+    .map((x) => x.m);
+}
 
 /** Tasa diaria equivalente a una E.A. en porcentaje (8,25 → 0,000217…). */
 export function tasaDiaria(tasaEA: number): number {
@@ -117,7 +132,7 @@ export function resumenMes(
       resumen.rendimientos += rendimiento;
       resumen.dias.push({
         fecha,
-        movimientos: delDia,
+        movimientos: masRecientePrimero(delDia),
         rendimiento,
         saldo,
       });
