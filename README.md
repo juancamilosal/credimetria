@@ -583,6 +583,11 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   pagar por correo" tiene un recordatorio mensual que el servidor crea y
   mantiene igual (`sincronizarRecordatorio`; necesita el día): si se cambia
   la obligación, cambia el recordatorio, y si se borra, se borra también.
+  Cada ingreso u obligación tiene la casilla "No tener en cuenta" (campo
+  `excluida`): se guarda enseguida, la fila se ve apagada con el valor
+  tachado y no suma en lo que entra, las obligaciones, lo que queda, lo que
+  falta pagar ni en "Tu presupuesto vs. lo real" del Resumen, hasta que se
+  desmarque. Su recordatorio de pago, si tiene, sigue igual.
   Hasta 100 por cuenta. Rutas `GET/POST /partidas` y
   `PATCH/DELETE /partidas/:id`.
 - **Ventana para confirmar** (`compartido/dialogo/`): borrar un movimiento,
@@ -608,7 +613,7 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   `bolsillos_presupuesto` (nombre, saldo, tasa_ea, saldo_fecha, rentado,
   ultimo_rendimiento) y
   `partidas_presupuesto` (tipo, categoria, concepto, monto, dia,
-  recordatorio), la política
+  recordatorio, excluida), la política
   "Servidor presupuesto" y el usuario `servidor-presupuesto@credimetria.com`.
   Se crean con `DIRECTUS_ADMIN_TOKEN=… node servidor/scripts/crear-presupuesto.mjs --token-en <archivo>`
   (el token del usuario queda en el archivo, nunca en pantalla). Se puede

@@ -325,6 +325,8 @@ export function validarPartida(c) {
       c?.dia === null || c?.dia === undefined || c?.dia === ""
         ? null
         : Number(c.dia),
+    // "No tener en cuenta": queda guardada pero no suma en el presupuesto.
+    excluida: c?.excluida === true,
   };
   const recordar = p.tipo === "egreso" && c?.recordar === true;
   const diasAntes = Number(c?.diasAntes ?? 3);
@@ -462,7 +464,8 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const R = "recordatorios_presupuesto";
   const B = "bolsillos_presupuesto";
   const P = "partidas_presupuesto";
-  const CAMPOS_PAR = "id,tipo,categoria,concepto,monto,dia,recordatorio";
+  const CAMPOS_PAR =
+    "id,tipo,categoria,concepto,monto,dia,recordatorio,excluida";
   const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
   const CAMPOS_BOL =
     "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
@@ -931,6 +934,7 @@ const partidaPublica = (p, rec) => ({
   concepto: p.concepto,
   monto: Number(p.monto),
   dia: p.dia == null ? null : Number(p.dia),
+  excluida: p.excluida === true,
   recordar: !!rec,
   diasAntes: rec ? Number(rec.dias_antes) : 3,
   recordatorio: rec ? rec.id : null,

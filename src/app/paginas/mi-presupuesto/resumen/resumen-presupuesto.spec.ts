@@ -78,6 +78,7 @@ describe('ResumenPresupuesto', () => {
         dia: null,
         recordar: false,
         diasAntes: 3,
+        excluida: false,
         recordatorio: null,
       },
     ]);

@@ -100,7 +100,8 @@ export class ResumenPresupuesto implements OnInit {
 
   /** Lo presupuestado al mes frente a lo que de verdad pasó. */
   protected readonly frente = computed(() => {
-    const ps = this.partidas();
+    // Lo marcado "No tener en cuenta" no entra en la comparación.
+    const ps = this.partidas().filter((p) => !p.excluida);
     if (!ps.length) return null;
     const plan = (tipo: 'ingreso' | 'egreso') =>
       ps.filter((p) => p.tipo === tipo).reduce((s, p) => s + p.monto, 0);

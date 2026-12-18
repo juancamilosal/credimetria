@@ -266,9 +266,11 @@
             <div>
               <h2 id="tituloIngresos">Lo que te entra</h2>
               <span class="muted grupo-total"
-                ><span class="cifra">{{ totales().entra | pesos }}</span> al
-                mes</span
-              >
+                ><span class="cifra">{{ totales().entra | pesos }}</span> al mes
+                @if (totales().entraFuera) {
+                  · {{ totales().entraFuera | pesos }} sin tener en cuenta
+                }
+              </span>
             </div>
             <button class="btn-texto" type="button" (click)="nueva('ingreso')">
               + Ingreso
@@ -293,6 +295,9 @@
                 ><span class="cifra">{{ totales().sale | pesos }}</span> al mes
                 @if (totales().conRecordatorio) {
                   · {{ totales().conRecordatorio }} con recordatorio
+                }
+                @if (totales().saleFuera) {
+                  · {{ totales().saleFuera | pesos }} sin tener en cuenta
                 }
               </span>
             </div>
@@ -323,7 +328,11 @@
 </div>
 
 <ng-template #fila let-p>
-  <article class="partida" [class.ingreso]="p.tipo === 'ingreso'">
+  <article
+    class="partida"
+    [class.ingreso]="p.tipo === 'ingreso'"
+    [class.excluida]="p.excluida"
+  >
     <div class="p-dia" [class.sin-dia]="!p.dia">
       @if (p.dia) {
         <span class="p-dia-etq">Día</span>
@@ -351,6 +360,14 @@
       <span class="p-parte" aria-hidden="true"
         ><span [style.width.%]="parte(p)"></span
       ></span>
+      <label class="p-excluir">
+        <input
+          type="checkbox"
+          [checked]="p.excluida"
+          (change)="alternarExcluida(p, $any($event.target).checked)"
+        />
+        No tener en cuenta
+      </label>
     </div>
     <div class="p-lado">
       <span class="cifra p-monto">{{ p.monto | pesos }}</span>

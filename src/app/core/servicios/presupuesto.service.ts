@@ -69,6 +69,8 @@ export interface PartidaNueva {
   dia: number | null;
   recordar: boolean;
   diasAntes: number;
+  /** "No tener en cuenta": se guarda pero no suma en el presupuesto. */
+  excluida: boolean;
 }
 
 export interface Partida extends PartidaNueva {

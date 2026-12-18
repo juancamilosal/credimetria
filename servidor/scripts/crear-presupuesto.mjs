@@ -291,6 +291,12 @@ const PARTIDAS = {
         note: "El recordatorio mensual creado desde esta partida (si hay)",
       },
     },
+    {
+      field: "excluida",
+      type: "boolean",
+      schema: { default_value: false },
+      meta: { note: '"No tener en cuenta": no suma en el presupuesto' },
+    },
   ],
 };
 

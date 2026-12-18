@@ -31,6 +31,7 @@ interface Borrador {
   dia: string;
   recordar: boolean;
   diasAntes: number;
+  excluida: boolean;
 }
 
 const montoTexto = (n: number) =>
@@ -108,9 +109,16 @@ export class PresupuestoMensual implements OnInit {
   protected readonly ingresos = computed(() => this.ordenar('ingreso'));
   protected readonly egresos = computed(() => this.ordenar('egreso'));
 
+  /** Lo marcado "No tener en cuenta" no suma. */
+  private suma(lista: Partida[]): number {
+    return lista.filter((p) => !p.excluida).reduce((s, p) => s + p.monto, 0);
+  }
+
   protected readonly totales = computed(() => {
-    const entra = this.ingresos().reduce((s, p) => s + p.monto, 0);
-    const sale = this.egresos().reduce((s, p) => s + p.monto, 0);
+    const entra = this.suma(this.ingresos());
+    const sale = this.suma(this.egresos());
+    const fuera = (lista: Partida[]) =>
+      lista.filter((p) => p.excluida).reduce((s, p) => s + p.monto, 0);
     return {
       entra,
       sale,
@@ -118,13 +126,15 @@ export class PresupuestoMensual implements OnInit {
       /** Qué parte de lo que entra se va en obligaciones (0 a 100+). */
       usado: entra > 0 ? (sale / entra) * 100 : sale > 0 ? 100 : 0,
       conRecordatorio: this.egresos().filter((p) => p.recordar).length,
+      entraFuera: fuera(this.ingresos()),
+      saleFuera: fuera(this.egresos()),
     };
   });
 
   /** Las obligaciones que faltan por pagar este mes, de la más cercana. */
   protected readonly proximas = computed(() =>
     this.egresos()
-      .filter((p) => p.dia !== null && p.dia >= this.hoyDia)
+      .filter((p) => !p.excluida && p.dia !== null && p.dia >= this.hoyDia)
       .slice(0, 3),
   );
 
@@ -162,6 +172,7 @@ export class PresupuestoMensual implements OnInit {
       dia: '',
       recordar: tipo === 'egreso',
       diasAntes: 3,
+      excluida: false,
     };
   }
 
@@ -194,6 +205,7 @@ export class PresupuestoMensual implements OnInit {
 
   /** Ancho de la barra de una partida dentro de su lista. */
   protected parte(p: Partida): number {
+    if (p.excluida) return 0;
     const t = this.totales();
     const total = p.tipo === 'ingreso' ? t.entra : t.sale;
     return total > 0 ? (p.monto / total) * 100 : 0;
@@ -212,6 +224,7 @@ export class PresupuestoMensual implements OnInit {
       dia: p.dia ? String(p.dia) : '',
       recordar: p.recordar,
       diasAntes: p.diasAntes,
+      excluida: p.excluida,
     });
     if (typeof window !== 'undefined') {
       document
@@ -249,7 +262,30 @@ export class PresupuestoMensual implements OnInit {
       dia: b.dia ? Number(b.dia) : null,
       recordar,
       diasAntes: Number(b.diasAntes),
+      excluida: b.excluida,
     };
+  }
+
+  /** "No tener en cuenta": se marca y se guarda enseguida. */
+  protected async alternarExcluida(p: Partida, excluida: boolean) {
+    this.error.set(null);
+    const cambiar = (valor: boolean) =>
+      this.lista.update((l) =>
+        l.map((x) => (x.id === p.id ? { ...x, excluida: valor } : x)),
+      );
+    cambiar(excluida);
+    if (this.editando() === p.id) this.cambiar('excluida', excluida);
+    try {
+      const { id: _id, recordatorio: _r, ...datos } = p;
+      const nueva = await this.presupuesto.guardarPartida(
+        { ...datos, excluida },
+        p.id,
+      );
+      this.lista.update((l) => l.map((x) => (x.id === p.id ? nueva : x)));
+    } catch {
+      cambiar(!excluida);
+      this.error.set('No pudimos guardar el cambio. Intenta de nuevo.');
+    }
   }
 
   protected async guardar(): Promise<void> {

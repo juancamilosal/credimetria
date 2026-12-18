@@ -359,6 +359,46 @@ p {
   background: var(--cm-graf-ingreso);
 }
 
+.p-excluir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cm-gris);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.p-excluir input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cm-marca-700);
+}
+
+/* "No tener en cuenta": se ve apagada y el valor tachado */
+.partida.excluida {
+  background: var(--cm-fondo);
+  border-style: dashed;
+}
+
+.partida.excluida h3,
+.partida.excluida .p-detalle,
+.partida.excluida .p-dia {
+  opacity: 0.55;
+}
+
+.partida.excluida .p-monto {
+  text-decoration: line-through;
+  color: var(--cm-gris);
+}
+
+.partida.excluida .p-excluir {
+  color: var(--cm-tinta);
+  font-weight: 600;
+}
+
 .p-lado {
   display: flex;
   flex-direction: column;

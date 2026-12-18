@@ -677,6 +677,26 @@ test("presupuesto mensual: partidas y su recordatorio", async () => {
     assert.equal(lista.length, 2);
     assert.equal(lista.find((x) => x.id === id).diasAntes, 2);
 
+    // "No tener en cuenta" se guarda y se puede quitar.
+    const fuera = await s.pedir("PATCH", `/partidas/${id}`, {
+      tipo: "egreso",
+      categoria: "credito",
+      concepto: "Cuota del carro",
+      monto: 900000,
+      dia: 10,
+      recordar: true,
+      diasAntes: 2,
+      excluida: true,
+    });
+    assert.equal(fuera.datos.partida.excluida, true);
+    assert.equal(
+      (await s.pedir("GET", "/partidas")).datos.partidas.find(
+        (x) => x.id === id,
+      ).excluida,
+      true,
+    );
+    assert.equal(salario.datos.partida.excluida, false);
+
     // Quitar "recordar" borra el recordatorio; borrar la partida también.
     await s.pedir("PATCH", `/partidas/${id}`, {
       tipo: "egreso",

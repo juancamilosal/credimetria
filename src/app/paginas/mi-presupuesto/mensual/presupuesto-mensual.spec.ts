@@ -18,6 +18,7 @@ const partida = (p: Partial<Partida>): Partida => ({
   dia: null,
   recordar: false,
   diasAntes: 3,
+  excluida: false,
   recordatorio: null,
   ...p,
 });
@@ -107,5 +108,34 @@ describe('PresupuestoMensual', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelectorAll('.partida').length).toBe(2);
+  });
+
+  it('"No tener en cuenta" lo saca de las sumas y se guarda', async () => {
+    const { fixture, el, http } = await crear();
+    const fila = [...el.querySelectorAll('.partida')].find((f) =>
+      f.textContent!.includes('Mercado'),
+    )!;
+    const marca = fila.querySelector<HTMLInputElement>('.p-excluir input')!;
+    marca.checked = true;
+    marca.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    // Obligaciones: 2.000.000 − 500.000; queda 3.500.000.
+    const balance = el.querySelector('.balance')!.textContent!;
+    expect(balance).toContain('$1.500.000');
+    expect(balance).toContain('$3.500.000');
+    expect(fila.classList).toContain('excluida');
+    const pedido = http.expectOne(
+      (r) => r.method === 'PATCH' && r.url.endsWith('/partidas/e2'),
+    );
+    expect(pedido.request.body.excluida).toBeTrue();
+    expect(pedido.request.body.concepto).toBe('Mercado');
+    pedido.flush({
+      partida: partida({
+        id: 'e2',
+        concepto: 'Mercado',
+        monto: 500_000,
+        excluida: true,
+      }),
+    });
   });
 });
