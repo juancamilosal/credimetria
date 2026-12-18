@@ -75,6 +75,8 @@ export class BolsillosPresupuesto implements OnInit {
 
   // Bolsillo nuevo
   protected readonly agregando = signal(false);
+  /** En celular: si la lista de bolsillos está desplegada. */
+  protected readonly verDetalle = signal(false);
   protected readonly nuevoNombre = signal('');
   protected readonly nuevoSaldo = signal('');
   protected readonly nuevaTasa = signal('');
@@ -214,6 +216,8 @@ export class BolsillosPresupuesto implements OnInit {
       this.nuevaTasa.set('');
       this.intento.set(false);
       this.agregando.set(false);
+      // En celular la lista queda desplegada para ver el bolsillo nuevo.
+      this.verDetalle.set(true);
     } catch (e) {
       this.error.set(
         (e as { error?: { error?: string } })?.error?.error === 'maximo'

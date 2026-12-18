@@ -26,188 +26,216 @@
     </div>
   </div>
 
-  @if (cargando()) {
-    <p class="muted" role="status">Cargando tus bolsillos…</p>
-  } @else if (errorCarga()) {
-    <div class="mp-aviso mp-aviso-error" role="alert">
-      <p>No pudimos cargar tus bolsillos.</p>
-      <button class="btn-texto" type="button" (click)="cargar()">
-        Intentar de nuevo
-      </button>
-    </div>
-  } @else {
-    @if (calculadas().length) {
-      <ul class="lista">
-        @for (c of calculadas(); track c.fila.id) {
-          <li class="bolsillo">
-            <div class="campo b-nombre">
-              <label [for]="'bNombre-' + c.fila.id">Bolsillo</label>
+  <!-- En celular la lista se pliega; en computador siempre se ve -->
+  @if (!cargando() && !errorCarga() && calculadas().length) {
+    <button
+      class="ver-detalle"
+      type="button"
+      aria-controls="detalleBolsillos"
+      [attr.aria-expanded]="verDetalle()"
+      (click)="verDetalle.set(!verDetalle())"
+    >
+      {{
+        verDetalle()
+          ? "Ocultar mis bolsillos"
+          : "Ver mis bolsillos (" + calculadas().length + ")"
+      }}
+      <span class="flecha" aria-hidden="true">{{
+        verDetalle() ? "▴" : "▾"
+      }}</span>
+    </button>
+  }
+
+  <div
+    id="detalleBolsillos"
+    class="detalle"
+    [class.abierto]="verDetalle() || !calculadas().length"
+  >
+    @if (cargando()) {
+      <p class="muted" role="status">Cargando tus bolsillos…</p>
+    } @else if (errorCarga()) {
+      <div class="mp-aviso mp-aviso-error" role="alert">
+        <p>No pudimos cargar tus bolsillos.</p>
+        <button class="btn-texto" type="button" (click)="cargar()">
+          Intentar de nuevo
+        </button>
+      </div>
+    } @else {
+      @if (calculadas().length) {
+        <ul class="lista">
+          @for (c of calculadas(); track c.fila.id) {
+            <li class="bolsillo">
+              <div class="campo b-nombre">
+                <label [for]="'bNombre-' + c.fila.id">Bolsillo</label>
+                <input
+                  [id]="'bNombre-' + c.fila.id"
+                  maxlength="60"
+                  [ngModel]="c.fila.nombre"
+                  (ngModelChange)="cambiar(c.fila.id, 'nombre', $event)"
+                  [attr.aria-invalid]="!c.fila.nombre.trim() || null"
+                />
+              </div>
+              <div class="campo b-saldo">
+                <label [for]="'bSaldo-' + c.fila.id">Saldo</label>
+                <input
+                  [id]="'bSaldo-' + c.fila.id"
+                  appMoneda
+                  inputmode="decimal"
+                  placeholder="$0"
+                  [ngModel]="c.fila.saldo"
+                  (ngModelChange)="cambiar(c.fila.id, 'saldo', $event)"
+                />
+              </div>
+              <div class="campo b-tasa">
+                <label [for]="'bTasa-' + c.fila.id">Tasa E.A.</label>
+                <div class="con-sufijo">
+                  <input
+                    [id]="'bTasa-' + c.fila.id"
+                    inputmode="decimal"
+                    placeholder="0"
+                    [ngModel]="c.fila.tasa"
+                    (ngModelChange)="cambiar(c.fila.id, 'tasa', $event)"
+                  />
+                  <span aria-hidden="true">%</span>
+                </div>
+              </div>
+              <div class="b-renta">
+                <span class="etq-dato">Esta noche</span>
+                <span class="cifra">+{{ c.alDia | pesosExactos }}</span>
+              </div>
+              <button
+                class="b-borrar"
+                type="button"
+                [attr.aria-label]="'Borrar el bolsillo ' + c.fila.nombre"
+                title="Borrar"
+                (click)="borrar(c.fila)"
+              >
+                ×
+              </button>
+              <p class="b-pie nota" aria-live="polite">
+                @switch (c.fila.estado) {
+                  @case ("guardando") {
+                    Guardando…
+                  }
+                  @case ("guardado") {
+                    <span class="ok">Guardado.</span>
+                  }
+                  @case ("error") {
+                    <span class="mal"
+                      >No se pudo guardar. Revisa la conexión.</span
+                    >
+                  }
+                  @default {
+                    @if (c.anoche > 0) {
+                      Anoche se sumaron +{{ c.anoche | pesosExactos }}
+                      @if (c.fila.rentado > c.anoche) {
+                        · en total +{{ c.fila.rentado | pesosExactos }}
+                      }
+                    } @else if (c.fila.rentado > 0) {
+                      En total se le han sumado +{{
+                        c.fila.rentado | pesosExactos
+                      }}
+                    } @else if (c.tasa > 0 && c.saldo > 0) {
+                      El interés de hoy se suma esta noche
+                    }
+                  }
+                }
+              </p>
+            </li>
+          }
+        </ul>
+      }
+
+      @if (error(); as e) {
+        <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+      }
+
+      @if (agregando()) {
+        <form
+          class="nuevo-bolsillo"
+          (ngSubmit)="crear()"
+          novalidate
+          aria-label="Agregar bolsillo"
+        >
+          @if (!calculadas().length) {
+            <p class="muted ayuda">
+              Agrega dónde tienes tu plata (cuenta de ahorros, CDT, Nequi…), con
+              el saldo y la tasa E.A. que te pagan. Puedes tener varios.
+            </p>
+          }
+          <div class="nuevo-campos">
+            <div class="campo">
+              <label for="bnNombre">Bolsillo</label>
               <input
-                [id]="'bNombre-' + c.fila.id"
+                id="bnNombre"
+                name="nombre"
                 maxlength="60"
-                [ngModel]="c.fila.nombre"
-                (ngModelChange)="cambiar(c.fila.id, 'nombre', $event)"
-                [attr.aria-invalid]="!c.fila.nombre.trim() || null"
+                placeholder="Ej.: Cuenta de ahorros"
+                [ngModel]="nuevoNombre()"
+                (ngModelChange)="nuevoNombre.set($event)"
+                [attr.aria-invalid]="
+                  (intento() && !nuevoNombre().trim()) || null
+                "
               />
+              @if (intento() && !nuevoNombre().trim()) {
+                <span class="error">Ponle un nombre.</span>
+              }
             </div>
-            <div class="campo b-saldo">
-              <label [for]="'bSaldo-' + c.fila.id">Saldo</label>
+            <div class="campo">
+              <label for="bnSaldo">Saldo</label>
               <input
-                [id]="'bSaldo-' + c.fila.id"
+                id="bnSaldo"
+                name="saldo"
                 appMoneda
                 inputmode="decimal"
                 placeholder="$0"
-                [ngModel]="c.fila.saldo"
-                (ngModelChange)="cambiar(c.fila.id, 'saldo', $event)"
+                [ngModel]="nuevoSaldo()"
+                (ngModelChange)="nuevoSaldo.set($event)"
               />
             </div>
-            <div class="campo b-tasa">
-              <label [for]="'bTasa-' + c.fila.id">Tasa E.A.</label>
+            <div class="campo">
+              <label for="bnTasa">Tasa E.A.</label>
               <div class="con-sufijo">
                 <input
-                  [id]="'bTasa-' + c.fila.id"
+                  id="bnTasa"
+                  name="tasa"
                   inputmode="decimal"
                   placeholder="0"
-                  [ngModel]="c.fila.tasa"
-                  (ngModelChange)="cambiar(c.fila.id, 'tasa', $event)"
+                  [ngModel]="nuevaTasa()"
+                  (ngModelChange)="nuevaTasa.set($event)"
                 />
                 <span aria-hidden="true">%</span>
               </div>
             </div>
-            <div class="b-renta">
-              <span class="etq-dato">Esta noche</span>
-              <span class="cifra">+{{ c.alDia | pesosExactos }}</span>
-            </div>
-            <button
-              class="b-borrar"
-              type="button"
-              [attr.aria-label]="'Borrar el bolsillo ' + c.fila.nombre"
-              title="Borrar"
-              (click)="borrar(c.fila)"
-            >
-              ×
-            </button>
-            <p class="b-pie nota" aria-live="polite">
-              @switch (c.fila.estado) {
-                @case ("guardando") {
-                  Guardando…
-                }
-                @case ("guardado") {
-                  <span class="ok">Guardado.</span>
-                }
-                @case ("error") {
-                  <span class="mal"
-                    >No se pudo guardar. Revisa la conexión.</span
-                  >
-                }
-                @default {
-                  @if (c.anoche > 0) {
-                    Anoche se sumaron +{{ c.anoche | pesosExactos }}
-                    @if (c.fila.rentado > c.anoche) {
-                      · en total +{{ c.fila.rentado | pesosExactos }}
-                    }
-                  } @else if (c.fila.rentado > 0) {
-                    En total se le han sumado +{{
-                      c.fila.rentado | pesosExactos
-                    }}
-                  } @else if (c.tasa > 0 && c.saldo > 0) {
-                    El interés de hoy se suma esta noche
-                  }
-                }
-              }
-            </p>
-          </li>
-        }
-      </ul>
-    }
-
-    @if (error(); as e) {
-      <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
-    }
-
-    @if (agregando()) {
-      <form
-        class="nuevo-bolsillo"
-        (ngSubmit)="crear()"
-        novalidate
-        aria-label="Agregar bolsillo"
-      >
-        @if (!calculadas().length) {
-          <p class="muted ayuda">
-            Agrega dónde tienes tu plata (cuenta de ahorros, CDT, Nequi…), con
-            el saldo y la tasa E.A. que te pagan. Puedes tener varios.
-          </p>
-        }
-        <div class="nuevo-campos">
-          <div class="campo">
-            <label for="bnNombre">Bolsillo</label>
-            <input
-              id="bnNombre"
-              name="nombre"
-              maxlength="60"
-              placeholder="Ej.: Cuenta de ahorros"
-              [ngModel]="nuevoNombre()"
-              (ngModelChange)="nuevoNombre.set($event)"
-              [attr.aria-invalid]="(intento() && !nuevoNombre().trim()) || null"
-            />
-            @if (intento() && !nuevoNombre().trim()) {
-              <span class="error">Ponle un nombre.</span>
-            }
-          </div>
-          <div class="campo">
-            <label for="bnSaldo">Saldo</label>
-            <input
-              id="bnSaldo"
-              name="saldo"
-              appMoneda
-              inputmode="decimal"
-              placeholder="$0"
-              [ngModel]="nuevoSaldo()"
-              (ngModelChange)="nuevoSaldo.set($event)"
-            />
-          </div>
-          <div class="campo">
-            <label for="bnTasa">Tasa E.A.</label>
-            <div class="con-sufijo">
-              <input
-                id="bnTasa"
-                name="tasa"
-                inputmode="decimal"
-                placeholder="0"
-                [ngModel]="nuevaTasa()"
-                (ngModelChange)="nuevaTasa.set($event)"
-              />
-              <span aria-hidden="true">%</span>
-            </div>
-          </div>
-          <div class="nuevo-botones">
-            <button
-              class="btn btn-principal"
-              type="submit"
-              [disabled]="creando()"
-            >
-              {{ creando() ? "Agregando…" : "Agregar" }}
-            </button>
-            @if (calculadas().length) {
+            <div class="nuevo-botones">
               <button
-                class="btn btn-borde"
-                type="button"
-                (click)="agregando.set(false); intento.set(false)"
+                class="btn btn-principal"
+                type="submit"
+                [disabled]="creando()"
               >
-                Cancelar
+                {{ creando() ? "Agregando…" : "Agregar" }}
               </button>
-            }
+              @if (calculadas().length) {
+                <button
+                  class="btn btn-borde"
+                  type="button"
+                  (click)="agregando.set(false); intento.set(false)"
+                >
+                  Cancelar
+                </button>
+              }
+            </div>
           </div>
-        </div>
-      </form>
-    } @else {
-      <button
-        class="btn btn-borde agregar"
-        type="button"
-        (click)="agregando.set(true)"
-      >
-        + Agregar bolsillo
-      </button>
+        </form>
+      } @else {
+        <button
+          class="btn btn-borde agregar"
+          type="button"
+          (click)="agregando.set(true)"
+        >
+          + Agregar bolsillo
+        </button>
+      }
     }
-  }
+  </div>
 </section>

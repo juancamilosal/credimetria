@@ -132,6 +132,55 @@ describe('PanelPresupuesto', () => {
     expect(html.querySelectorAll('.mov').length).toBe(2);
   });
 
+  it('celular: "+ Anotar" abre la hoja y al anotar se cierra', async () => {
+    const { fixture, http, html } = await crear();
+    const hoja = () => html.querySelector('form.nuevo')!;
+    expect(hoja().classList).not.toContain('abierta');
+    html.querySelector<HTMLButtonElement>('.anotar-flotante')!.click();
+    fixture.detectChanges();
+    expect(hoja().classList).toContain('abierta');
+    expect(html.querySelector('.fondo-hoja')).not.toBeNull();
+
+    // La × la cierra sin guardar.
+    html.querySelector<HTMLButtonElement>('.cerrar-hoja')!.click();
+    fixture.detectChanges();
+    expect(hoja().classList).not.toContain('abierta');
+    expect(html.querySelector('.fondo-hoja')).toBeNull();
+
+    html.querySelector<HTMLButtonElement>('.anotar-flotante')!.click();
+    fixture.detectChanges();
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    campo.value = '20000';
+    campo.dispatchEvent(new Event('input'));
+    html.querySelector<HTMLButtonElement>('#ppConcepto')!.click();
+    fixture.detectChanges();
+    html.querySelector<HTMLElement>('[role=option]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    pedido.flush({ movimiento: { id: 'm3', ...pedido.request.body } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(hoja().classList).not.toContain('abierta');
+  });
+
+  it('celular: los bolsillos se pliegan y se despliegan', async () => {
+    const { fixture, html } = await crear();
+    const detalle = () => html.querySelector('#detalleBolsillos')!;
+    const boton = html.querySelector<HTMLButtonElement>('.ver-detalle')!;
+    expect(boton.textContent).toContain('Ver mis bolsillos (2)');
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    expect(detalle().classList).not.toContain('abierto');
+    boton.click();
+    fixture.detectChanges();
+    expect(boton.getAttribute('aria-expanded')).toBe('true');
+    expect(detalle().classList).toContain('abierto');
+    expect(boton.textContent).toContain('Ocultar mis bolsillos');
+  });
+
   it('con "Otro" se escribe el concepto que uno quiera', async () => {
     const { fixture, http, html } = await crear();
     const monto = html.querySelector<HTMLInputElement>('#ppMonto')!;

@@ -68,6 +68,8 @@ export class PanelPresupuesto implements OnInit {
   protected readonly anio = signal(Number(this.hoy.slice(0, 4)));
   protected readonly mes = signal(Number(this.hoy.slice(5, 7)));
   protected readonly todosLosDias = signal(false);
+  /** En celular: si la hoja para anotar un movimiento está abierta. */
+  protected readonly hojaAbierta = signal(false);
 
   protected readonly anios = computed(() => {
     const actual = Number(this.hoy.slice(0, 4));
@@ -183,6 +185,7 @@ export class PanelPresupuesto implements OnInit {
       this.conceptoOtro.set('');
       this.monto.set('');
       this.intento.set(false);
+      if (this.hojaAbierta()) this.cerrarHoja();
     } catch {
       this.errorGuardar.set(
         'No pudimos guardar el movimiento. Intenta de nuevo.',
@@ -190,6 +193,20 @@ export class PanelPresupuesto implements OnInit {
     } finally {
       this.guardando.set(false);
     }
+  }
+
+  /** Celular: abre la hoja para anotar y pone el cursor en el valor. */
+  protected abrirHoja(): void {
+    this.hojaAbierta.set(true);
+    setTimeout(() => document.getElementById('ppMonto')?.focus());
+  }
+
+  protected cerrarHoja(): void {
+    if (!this.hojaAbierta()) return;
+    this.hojaAbierta.set(false);
+    setTimeout(() =>
+      document.querySelector<HTMLElement>('.anotar-flotante')?.focus(),
+    );
   }
 
   protected async borrar(m: Movimiento): Promise<void> {

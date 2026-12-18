@@ -53,6 +53,14 @@
       </button>
     </nav>
 
+    <!-- Solo en celular: el saldo del mes en una línea, arriba de los días -->
+    <p class="tienes-movil">
+      <span class="muted">{{
+        esMesActual() ? "Tienes" : "Terminaste con"
+      }}</span>
+      <span class="cifra">{{ resumen().saldoFinal | pesosExactos }}</span>
+    </p>
+
     <!-- Resumen del mes -->
     <section class="resumen" aria-label="Resumen del mes">
       <div class="dato">
@@ -77,13 +85,35 @@
 
     <div class="cuerpo">
       <!-- Nuevo movimiento -->
+      <!-- En celular el formulario es una hoja que sube desde abajo -->
+      @if (hojaAbierta()) {
+        <button
+          class="fondo-hoja"
+          type="button"
+          tabindex="-1"
+          aria-label="Cerrar"
+          (click)="cerrarHoja()"
+        ></button>
+      }
       <form
         class="nuevo"
+        [class.abierta]="hojaAbierta()"
         (ngSubmit)="agregar()"
+        (keydown.escape)="cerrarHoja()"
         novalidate
         aria-labelledby="tituloNuevo"
       >
-        <h2 id="tituloNuevo">Anotar movimiento</h2>
+        <div class="nuevo-cabeza">
+          <h2 id="tituloNuevo">Anotar movimiento</h2>
+          <button
+            class="cerrar-hoja"
+            type="button"
+            aria-label="Cerrar"
+            (click)="cerrarHoja()"
+          >
+            ×
+          </button>
+        </div>
 
         <div class="tipos" role="radiogroup" aria-label="Tipo de movimiento">
           <button
@@ -254,6 +284,17 @@
         }
       </section>
     </div>
+  }
+
+  @if (!cargando() && !errorCarga()) {
+    <button
+      class="anotar-flotante"
+      type="button"
+      [class.oculto]="hojaAbierta()"
+      (click)="abrirHoja()"
+    >
+      + Anotar
+    </button>
   }
 
   <p class="nota explica">

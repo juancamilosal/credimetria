@@ -630,6 +630,14 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   caben juntos, el valor baja a su propia línea (`.mov-texto`); en los
   bolsillos el saldo y la tasa van a lo ancho, y en "Tu presupuesto vs. lo
   real" el detalle baja debajo del valor.
+- **Movimientos en celular** (≤ 700 px; en computador no cambia): lo
+  primero son el mes, una línea con "Tienes $X" y los días con sus
+  movimientos. Para anotar hay un botón fijo "+ Anotar" abajo a la derecha
+  que abre el formulario como una hoja desde abajo (se cierra con la ×,
+  tocando afuera, con Escape o al anotar). Después van las tarjetas del mes
+  y al final los bolsillos: el total siempre se ve y la lista se despliega
+  con "Ver mis bolsillos (n)". El orden se hace con `order` en CSS, sin
+  duplicar el HTML.
 - **Listas:** las de concepto, tipo, "Se repite" y "Avisarme" usan
   `compartido/selector/` (`app-selector`) en lugar del select del navegador:
   mismo estilo en claro y oscuro, y se maneja con el teclado (flechas, Inicio,

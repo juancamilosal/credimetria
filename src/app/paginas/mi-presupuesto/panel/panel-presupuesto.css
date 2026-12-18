@@ -105,6 +105,21 @@ p {
   align-items: start;
 }
 
+/* Solo en celular */
+.tienes-movil,
+.anotar-flotante,
+.cerrar-hoja,
+.fondo-hoja {
+  display: none;
+}
+
+.nuevo-cabeza {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
 .nuevo {
   position: sticky;
   top: 90px;
@@ -336,5 +351,144 @@ h3 {
 @media (max-width: 360px) {
   .resumen {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Celular: primero los días con sus movimientos, el formulario en una hoja
+   que sube desde abajo, luego el resumen del mes y al final los bolsillos */
+@media (max-width: 700px) {
+  .pagina {
+    padding-bottom: 96px;
+  }
+
+  app-nav-presupuesto {
+    order: 0;
+  }
+
+  .titulo-movs {
+    order: 1;
+    margin-top: 0;
+  }
+
+  .periodo {
+    order: 2;
+  }
+
+  .tienes-movil {
+    order: 3;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-top: -8px;
+    font-size: 15px;
+  }
+
+  .tienes-movil .cifra {
+    font-size: 20px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .cuerpo {
+    order: 4;
+  }
+
+  .resumen {
+    order: 5;
+  }
+
+  app-bolsillos-presupuesto {
+    order: 6;
+  }
+
+  .explica {
+    order: 7;
+  }
+
+  /* Hoja para anotar */
+  .nuevo {
+    position: fixed;
+    inset: auto 0 0;
+    top: auto;
+    z-index: 60;
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: var(--cm-r-bloque) var(--cm-r-bloque) 0 0;
+    border-bottom: 0;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 30px rgb(0 0 0 / 18%);
+    transform: translateY(100%);
+    visibility: hidden;
+    transition:
+      transform 0.25s ease,
+      visibility 0s linear 0.25s;
+  }
+
+  .nuevo.abierta {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease;
+  }
+
+  .cerrar-hoja {
+    display: grid;
+    place-items: center;
+    font: inherit;
+    font-size: 24px;
+    line-height: 1;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--cm-fondo);
+    color: var(--cm-tinta);
+    cursor: pointer;
+  }
+
+  .fondo-hoja {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    border: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 40%);
+    cursor: default;
+  }
+
+  .anotar-flotante {
+    display: block;
+    position: fixed;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 50;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    color: #ffffff;
+    background: var(--cm-marca-700);
+    border: 0;
+    border-radius: 999px;
+    padding: 14px 22px;
+    min-height: 52px;
+    box-shadow: 0 6px 18px rgb(11 79 140 / 40%);
+    cursor: pointer;
+  }
+
+  .anotar-flotante.oculto {
+    display: none;
+  }
+
+  .anotar-flotante:focus-visible {
+    outline: 3px solid var(--cm-marca-600);
+    outline-offset: 3px;
+  }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .nuevo,
+  .nuevo.abierta {
+    transition: none;
   }
 }
