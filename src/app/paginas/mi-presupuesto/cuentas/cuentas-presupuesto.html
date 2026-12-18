@@ -1,0 +1,280 @@
+<div class="wrap pagina">
+  <app-nav-presupuesto />
+
+  <p class="muted intro">
+    Crea tus cuentas (Efectivo, ahorros, Nequi…) y en cada movimiento elige de
+    dónde salió o a dónde llegó la plata. Así ves cuánto tienes en cada una.
+  </p>
+
+  @if (mensaje(); as m) {
+    <p class="mp-aviso mp-aviso-ok" role="status">{{ m }}</p>
+  }
+  @if (error(); as e) {
+    <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+  }
+
+  @if (cargando()) {
+    <p class="muted" role="status">Cargando tus cuentas…</p>
+  } @else if (errorCarga()) {
+    <div class="mp-aviso mp-aviso-error" role="alert">
+      <p>No pudimos cargar tus cuentas.</p>
+      <button class="btn-texto" type="button" (click)="cargar()">
+        Intentar de nuevo
+      </button>
+    </div>
+  } @else {
+    <div class="cuerpo">
+      <!-- Nueva cuenta o cambiar una -->
+      <form
+        id="formCuenta"
+        class="formulario"
+        (ngSubmit)="guardar()"
+        novalidate
+        aria-labelledby="tituloFormCuenta"
+      >
+        <h2 id="tituloFormCuenta">
+          {{ editando() ? "Cambiar cuenta" : "Nueva cuenta" }}
+        </h2>
+
+        <div class="campo">
+          <label for="cuTipo">Tipo</label>
+          <app-selector
+            idCampo="cuTipo"
+            [opciones]="opcionesTipo"
+            [valor]="b().tipo"
+            (valorChange)="cambiar('tipo', $any($event))"
+            marcador="Elige el tipo"
+            [invalido]="intento() && invalidos().tipo"
+          />
+          @if (intento() && invalidos().tipo) {
+            <span class="error">Elige el tipo de cuenta.</span>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="cuNombre">Nombre</label>
+          <input
+            id="cuNombre"
+            name="nombre"
+            maxlength="60"
+            [placeholder]="esEfectivo() ? 'Efectivo' : 'Ej.: Nómina'"
+            [ngModel]="b().nombre"
+            (ngModelChange)="cambiar('nombre', $event)"
+            [attr.aria-invalid]="intento() && invalidos().nombre"
+          />
+          @if (intento() && invalidos().nombre) {
+            <span class="error">Ponle un nombre.</span>
+          }
+        </div>
+
+        @if (!esEfectivo()) {
+          <div class="campo">
+            <label for="cuBanco"
+              >Banco o billetera <span class="opcional">(opcional)</span></label
+            >
+            <app-selector
+              idCampo="cuBanco"
+              [opciones]="opcionesBanco"
+              [valor]="b().banco"
+              (valorChange)="cambiar('banco', $event)"
+              marcador="Elige el banco"
+            />
+            @if (b().banco === OTRO) {
+              <input
+                id="cuBancoOtro"
+                name="bancoOtro"
+                maxlength="60"
+                aria-label="Escribe el banco"
+                placeholder="Ej.: Cooperativa Confiar"
+                [ngModel]="b().bancoOtro"
+                (ngModelChange)="cambiar('bancoOtro', $event)"
+              />
+            }
+          </div>
+
+          <div class="campo">
+            <label for="cuNumero"
+              >Número de cuenta <span class="opcional">(opcional)</span></label
+            >
+            <input
+              id="cuNumero"
+              name="numero"
+              maxlength="30"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Ej.: 123-456789-01"
+              [ngModel]="b().numero"
+              (ngModelChange)="cambiar('numero', $event)"
+              [attr.aria-invalid]="intento() && invalidos().numero"
+            />
+            @if (intento() && invalidos().numero) {
+              <span class="error">Usa solo números, letras y guiones.</span>
+            }
+          </div>
+        }
+
+        <div class="campo">
+          <label for="cuSaldo">Saldo con que empiezas</label>
+          <input
+            id="cuSaldo"
+            name="saldoInicial"
+            appMoneda
+            inputmode="decimal"
+            placeholder="$0"
+            [ngModel]="b().saldoInicial"
+            (ngModelChange)="cambiar('saldoInicial', $event)"
+          />
+          <span class="nota"
+            >Lo que hay hoy en la cuenta. Desde ahí se suman los ingresos y se
+            restan las salidas que anotes con esta cuenta.</span
+          >
+        </div>
+
+        <div class="botones">
+          <button
+            class="btn btn-principal"
+            type="submit"
+            [disabled]="guardando()"
+          >
+            {{
+              guardando()
+                ? "Guardando…"
+                : editando()
+                  ? "Guardar cambios"
+                  : "Agregar cuenta"
+            }}
+          </button>
+          @if (editando()) {
+            <button class="btn btn-borde" type="button" (click)="cancelar()">
+              Cancelar
+            </button>
+          }
+        </div>
+      </form>
+
+      <!-- Lista de cuentas -->
+      <section class="lista" aria-labelledby="tituloCuentas">
+        <div class="total">
+          <h2 id="tituloCuentas" class="total-etq">Tienes en tus cuentas</h2>
+          <span class="cifra total-valor">{{ total() | pesosExactos }}</span>
+          @if (sinCuenta()) {
+            <a
+              class="total-nota"
+              routerLink="/mi-presupuesto/panel"
+              [queryParams]="{ cuenta: 'sin' }"
+              >{{ sinCuenta() }} movimiento{{
+                sinCuenta() === 1 ? "" : "s"
+              }}
+              sin cuenta: tócalos en Movimientos para asignarles una.</a
+            >
+          }
+        </div>
+
+        @if (!tieneEfectivo()) {
+          <button
+            class="btn btn-borde efectivo"
+            type="button"
+            [disabled]="guardando()"
+            (click)="agregarEfectivo()"
+          >
+            + Agregar Efectivo
+          </button>
+        }
+
+        @for (c of cuentas(); track c.id) {
+          @let s = saldos().get(c.id);
+          <article class="cuenta" [class.editando]="editando()?.id === c.id">
+            <div class="c-cabeza">
+              <span
+                class="c-icono"
+                [attr.data-tipo]="c.tipo"
+                aria-hidden="true"
+                >{{
+                  c.tipo === "efectivo"
+                    ? "$"
+                    : (c.banco || c.nombre).charAt(0).toUpperCase()
+                }}</span
+              >
+              <div class="c-nombre">
+                <h3>{{ c.nombre }}</h3>
+                @if (c.tipo !== "efectivo" || c.nombre !== "Efectivo") {
+                  <p class="muted">
+                    {{ tipoTexto(c.tipo) + (c.banco ? " · " + c.banco : "") }}
+                  </p>
+                }
+              </div>
+              <span
+                class="cifra c-saldo"
+                [class.negativo]="(s?.saldo ?? 0) < 0"
+                >{{ s?.saldo ?? 0 | pesosExactos }}</span
+              >
+            </div>
+
+            @if (c.numero) {
+              <div class="c-numero">
+                <span class="cifra">{{ numeroVisible(c) }}</span>
+                <button
+                  class="btn-texto"
+                  type="button"
+                  [attr.aria-pressed]="numerosVisibles().has(c.id)"
+                  (click)="alternarNumero(c)"
+                >
+                  {{ numerosVisibles().has(c.id) ? "Ocultar" : "Ver número" }}
+                </button>
+                <button class="btn-texto" type="button" (click)="copiar(c)">
+                  Copiar
+                </button>
+              </div>
+            }
+
+            <p class="c-movs nota">
+              @if (s?.movimientos) {
+                @if (s!.entro) {
+                  Entró
+                  <span class="cifra entra"
+                    >+{{ s!.entro | pesosExactos }}</span
+                  >
+                  ·
+                }
+                @if (s!.salio) {
+                  Salió
+                  <span class="cifra sale">−{{ s!.salio | pesosExactos }}</span>
+                  ·
+                }
+                {{ s!.movimientos }} movimiento{{
+                  s!.movimientos === 1 ? "" : "s"
+                }}
+              } @else {
+                Todavía no tiene movimientos.
+              }
+            </p>
+
+            <div class="c-acciones">
+              <a
+                class="btn-texto"
+                routerLink="/mi-presupuesto/panel"
+                [queryParams]="{ cuenta: c.id }"
+                >Ver movimientos</a
+              >
+              <button class="btn-texto" type="button" (click)="editar(c)">
+                Editar
+              </button>
+              <button
+                class="btn-texto peligro"
+                type="button"
+                (click)="borrar(c)"
+              >
+                Borrar
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <p class="vacio muted">
+            Aún no tienes cuentas. Agrega Efectivo y las cuentas donde te llega
+            o de donde sacas la plata.
+          </p>
+        }
+      </section>
+    </div>
+  }
+</div>

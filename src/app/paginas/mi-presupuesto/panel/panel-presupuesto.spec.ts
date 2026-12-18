@@ -26,7 +26,7 @@ describe('PanelPresupuesto', () => {
   const hoy = hoyColombia();
   const mes = hoy.slice(0, 7);
 
-  async function crear() {
+  async function crear(cuentas: unknown[] = []) {
     TestBed.configureTestingModule({
       imports: [PanelPresupuesto],
       providers: [
@@ -46,6 +46,7 @@ describe('PanelPresupuesto', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(PanelPresupuesto);
     fixture.detectChanges();
+    http.expectOne('/api/presupuesto/cuentas').flush({ cuentas });
     http.expectOne('/api/presupuesto/movimientos').flush({
       movimientos: [
         {
@@ -125,6 +126,7 @@ describe('PanelPresupuesto', () => {
       tipo: 'retiro',
       concepto: 'Mercado',
       monto: 50_000,
+      cuenta: null,
     });
     pedido.flush({ movimiento: { id: 'm2', ...pedido.request.body } });
     await fixture.whenStable();
@@ -157,6 +159,7 @@ describe('PanelPresupuesto', () => {
       tipo: 'ingreso',
       concepto: 'Salario',
       monto: 4_350_000.5,
+      cuenta: null,
     });
     pedido.flush({ movimiento: { id: 'm1', ...pedido.request.body } });
     await fixture.whenStable();
@@ -168,6 +171,78 @@ describe('PanelPresupuesto', () => {
     expect(html.querySelector('#tituloNuevo')!.textContent).toContain(
       'Anotar movimiento',
     );
+  });
+
+  it('cuentas: se elige la cuenta, se ve en el movimiento y se filtra', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '12345678901',
+        saldoInicial: 100_000,
+      },
+      {
+        id: 'c2',
+        nombre: 'Efectivo',
+        tipo: 'efectivo',
+        banco: '',
+        numero: '',
+        saldoInicial: 0,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    // El movimiento que ya había queda "Sin cuenta".
+    expect(html.querySelector('.mov-cuenta')!.textContent).toContain(
+      'Sin cuenta',
+    );
+    expect(html.querySelector('label[for=ppCuenta]')!.textContent).toContain(
+      '¿De dónde salió?',
+    );
+
+    // Anotar con la cuenta Nómina.
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    campo.value = '30000';
+    campo.dispatchEvent(new Event('input'));
+    html.querySelector<HTMLButtonElement>('#ppConcepto')!.click();
+    fixture.detectChanges();
+    html.querySelector<HTMLElement>('[role=option]')!.click();
+    fixture.detectChanges();
+    html.querySelector<HTMLButtonElement>('#ppCuenta')!.click();
+    fixture.detectChanges();
+    [...html.querySelectorAll<HTMLElement>('[role=option]')]
+      .find((o) => o.textContent!.includes('Nómina · Bancolombia'))!
+      .click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    expect(pedido.request.body.cuenta).toBe('c1');
+    pedido.flush({
+      movimiento: { id: 'm9', ...pedido.request.body, fecha: `${mes}-01` },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const textos = [...html.querySelectorAll('.mov-cuenta')].map((x) =>
+      x.textContent!.trim(),
+    );
+    expect(textos).toContain('Nómina · Bancolombia');
+
+    // Filtrar por Nómina: solo su movimiento y su saldo (100.000 − 30.000).
+    html.querySelector<HTMLButtonElement>('#ppFiltroCuenta')!.click();
+    fixture.detectChanges();
+    [...html.querySelectorAll<HTMLElement>('[role=option]')]
+      .find((o) => o.textContent!.includes('Nómina · Bancolombia'))!
+      .click();
+    fixture.detectChanges();
+    expect(html.querySelectorAll('.mov').length).toBe(1);
+    expect(html.querySelector('.filtro-saldo')!.textContent).toContain(
+      '$70.000',
+    );
+    expect(html.querySelector('.dia-saldo')).toBeNull();
   });
 
   it('cancelar la edición deja el formulario vacío', async () => {

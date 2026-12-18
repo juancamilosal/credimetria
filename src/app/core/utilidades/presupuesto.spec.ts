@@ -2,6 +2,8 @@ import {
   Movimiento,
   finDeMes,
   masRecientePrimero,
+  nombreCuenta,
+  saldosPorCuenta,
   hoyColombia,
   rendimientoDelDia,
   resumenMes,
@@ -22,6 +24,59 @@ const mov = (
 ): Movimiento => ({ id: fecha + monto, fecha, tipo, concepto, monto });
 
 describe('presupuesto', () => {
+  it('saldo de cada cuenta: inicial + ingresos − salidas', () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros' as const,
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 1000.5,
+      },
+      {
+        id: 'c2',
+        nombre: 'Efectivo',
+        tipo: 'efectivo' as const,
+        banco: '',
+        numero: '',
+        saldoInicial: 0,
+      },
+    ];
+    const m = (
+      tipo: 'ingreso' | 'retiro',
+      monto: number,
+      cuenta: string | null,
+    ): Movimiento => ({
+      id: String(Math.random()),
+      fecha: '2026-12-01',
+      tipo,
+      concepto: 'x',
+      monto,
+      cuenta,
+    });
+    const s = saldosPorCuenta(cuentas, [
+      m('ingreso', 500, 'c1'),
+      m('retiro', 200.25, 'c1'),
+      m('retiro', 50, 'c2'),
+      m('ingreso', 999, null),
+      m('ingreso', 1, 'borrada'),
+    ]);
+    expect(s.get('c1')).toEqual({
+      saldo: 1300.25,
+      entro: 500,
+      salio: 200.25,
+      movimientos: 2,
+    });
+    expect(s.get('c2')!.saldo).toBe(-50);
+    expect(nombreCuenta(cuentas[0])).toBe('Nómina · Bancolombia');
+    expect(nombreCuenta(cuentas[1])).toBe('Efectivo');
+    // Si el nombre ya dice el banco, no se repite.
+    expect(
+      nombreCuenta({ ...cuentas[0], nombre: 'Nequi', banco: 'Nequi' }),
+    ).toBe('Nequi');
+  });
+
   it('los movimientos de un día van del último anotado al primero', () => {
     const m = (id: string, creado?: string): Movimiento => ({
       id,

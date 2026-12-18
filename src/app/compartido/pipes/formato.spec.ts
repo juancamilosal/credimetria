@@ -29,5 +29,7 @@ describe('formatoPesosExactos', () => {
     expect(formatoPesosExactos(1_285_461)).toBe('$1.285.461');
     expect(formatoPesosExactos(0.1 + 0.2)).toBe('$0,30');
     expect(formatoPesosExactos(1_000.004)).toBe('$1.000');
+    expect(formatoPesosExactos(-45_000)).toBe('−$45.000');
+    expect(formatoPesosExactos(-0.5)).toBe('−$0,50');
   });
 });

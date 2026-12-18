@@ -14,6 +14,7 @@ import {
   rutasPresupuesto,
   siguientePago,
   validarRecordatorio,
+  validarCuenta,
   proximoDia,
   liquidarBolsillo,
   liquidarBolsillos,
@@ -28,6 +29,7 @@ function almacenMemoria() {
   const R = new Map();
   const B = new Map();
   const P = new Map();
+  const C = new Map();
   let n = 0;
   const id = () => `id-${++n}`;
   const de = (mapa, usuario) =>
@@ -38,6 +40,7 @@ function almacenMemoria() {
     R,
     B,
     P,
+    C,
     usuarioPorCorreo: async (c) =>
       [...U.values()].find((u) => u.correo === c) ?? null,
     usuarioPorDocumento: async (t, d) =>
@@ -79,6 +82,18 @@ function almacenMemoria() {
     },
     cambiarRecordatorio: async (i, d) => Object.assign(R.get(i), d),
     borrarRecordatorio: async (i) => R.delete(i),
+    cuentas: async (u) => de(C, u),
+    cuentaDe: async (u, i) => (C.get(i)?.usuario === u ? C.get(i) : null),
+    crearCuenta: async (d) => {
+      const c = { id: id(), ...d };
+      C.set(c.id, c);
+      return c;
+    },
+    cambiarCuenta: async (i, d) => Object.assign(C.get(i), d),
+    borrarCuenta: async (i) => {
+      C.delete(i);
+      for (const m of M.values()) if (m.cuenta === i) m.cuenta = null;
+    },
     bolsillos: async (u) => de(B, u),
     bolsilloDe: async (u, i) => (B.get(i)?.usuario === u ? B.get(i) : null),
     crearBolsillo: async (d) => {
@@ -477,6 +492,172 @@ test("movimientos y tasa: cada quien ve solo lo suyo", async () => {
     );
   } finally {
     s.cerrar();
+  }
+});
+
+test("validarCuenta: tipo, número y saldo", () => {
+  assert.deepEqual(
+    validarCuenta({
+      nombre: " Nómina ",
+      tipo: "ahorros",
+      banco: "Bancolombia",
+      numero: "123-456789-01",
+      saldoInicial: 1500000.555,
+    }),
+    {
+      cuenta: {
+        nombre: "Nómina",
+        tipo: "ahorros",
+        banco: "Bancolombia",
+        numero: "123-456789-01",
+        saldo_inicial: 1500000.56,
+      },
+    },
+  );
+  // Efectivo no lleva banco ni número.
+  assert.deepEqual(
+    validarCuenta({
+      nombre: "Efectivo",
+      tipo: "efectivo",
+      banco: "X",
+      numero: "1",
+    }).cuenta,
+    {
+      nombre: "Efectivo",
+      tipo: "efectivo",
+      banco: "",
+      numero: "",
+      saldo_inicial: 0,
+    },
+  );
+  assert.equal(validarCuenta({ nombre: "", tipo: "ahorros" }).error, "nombre");
+  assert.equal(validarCuenta({ nombre: "A", tipo: "cdt" }).error, "tipo");
+  assert.equal(
+    validarCuenta({ nombre: "A", tipo: "ahorros", numero: "12<b>" }).error,
+    "numero",
+  );
+});
+
+test("cuentas: se crean, se eligen en los movimientos y son de cada quien", async () => {
+  const s = await servidor();
+  try {
+    assert.equal((await s.pedir("GET", "/cuentas")).status, 401);
+    await conCuenta(s);
+    const c = await s.pedir("POST", "/cuentas", {
+      nombre: "Nómina",
+      tipo: "ahorros",
+      banco: "Bancolombia",
+      numero: "12345678901",
+      saldoInicial: 100000,
+    });
+    assert.equal(c.status, 201);
+    const cuenta = c.datos.cuenta;
+    assert.equal(cuenta.numero, "12345678901");
+    assert.equal(cuenta.saldoInicial, 100000);
+
+    // Movimiento con la cuenta, y otro sin cuenta.
+    const m = await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-01",
+      tipo: "ingreso",
+      concepto: "Salario",
+      monto: 50000,
+      cuenta: cuenta.id,
+    });
+    assert.equal(m.status, 201);
+    assert.equal(m.datos.movimiento.cuenta, cuenta.id);
+    const sin = await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-01",
+      tipo: "retiro",
+      concepto: "Mercado",
+      monto: 1000,
+    });
+    assert.equal(sin.datos.movimiento.cuenta, null);
+    // Al editar se le pone cuenta.
+    const editado = await s.pedir(
+      "PATCH",
+      `/movimientos/${sin.datos.movimiento.id}`,
+      {
+        fecha: "2026-12-01",
+        tipo: "retiro",
+        concepto: "Mercado",
+        monto: 1000,
+        cuenta: cuenta.id,
+      },
+    );
+    assert.equal(editado.datos.movimiento.cuenta, cuenta.id);
+    // Una cuenta que no existe no se acepta.
+    assert.equal(
+      (
+        await s.pedir("POST", "/movimientos", {
+          fecha: "2026-12-01",
+          tipo: "retiro",
+          concepto: "x",
+          monto: 1,
+          cuenta: "id-999",
+        })
+      ).datos.error,
+      "cuenta",
+    );
+
+    const cambiada = await s.pedir("PATCH", `/cuentas/${cuenta.id}`, {
+      nombre: "Nómina principal",
+      tipo: "ahorros",
+      banco: "Bancolombia",
+      numero: "12345678901",
+      saldoInicial: 0,
+    });
+    assert.equal(cambiada.datos.cuenta.nombre, "Nómina principal");
+
+    // Otra persona no ve, no cambia ni usa la cuenta.
+    s.olvidarCookie();
+    await s.pedir(
+      "POST",
+      "/registro",
+      registro({ correo: "pedro@correo.com", documento: "99887766" }),
+    );
+    await new Promise((ok) => setTimeout(ok, 50));
+    await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos.at(-1)) });
+    assert.deepEqual((await s.pedir("GET", "/cuentas")).datos.cuentas, []);
+    assert.equal(
+      (
+        await s.pedir("PATCH", `/cuentas/${cuenta.id}`, {
+          nombre: "Mía",
+          tipo: "ahorros",
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (await s.pedir("DELETE", `/cuentas/${cuenta.id}`)).status,
+      404,
+    );
+    assert.equal(
+      (
+        await s.pedir("POST", "/movimientos", {
+          fecha: "2026-12-01",
+          tipo: "retiro",
+          concepto: "x",
+          monto: 1,
+          cuenta: cuenta.id,
+        })
+      ).datos.error,
+      "cuenta",
+    );
+
+    // La dueña la borra: sus movimientos quedan sin cuenta.
+    s.olvidarCookie();
+    await s.pedir("POST", "/entrar", {
+      correo: "laura@correo.com",
+      clave: "clave-segura",
+    });
+    assert.equal(
+      (await s.pedir("DELETE", `/cuentas/${cuenta.id}`)).status,
+      200,
+    );
+    const movs = (await s.pedir("GET", "/movimientos")).datos.movimientos;
+    assert.ok(movs.every((x) => x.cuenta === null));
+  } finally {
+    await s.cerrar();
   }
 });
 

@@ -192,6 +192,23 @@
         </div>
 
         <div class="campo">
+          <label for="ppCuenta">{{
+            tipo() === "ingreso" ? "¿A dónde llegó?" : "¿De dónde salió?"
+          }}</label>
+          <app-selector
+            idCampo="ppCuenta"
+            [opciones]="opcionesCuenta()"
+            [(valor)]="cuentaElegida"
+            marcador="Sin cuenta"
+          />
+          @if (!cuentas().length) {
+            <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
+              >+ Crea tus cuentas (Efectivo, ahorros, Nequi…)</a
+            >
+          }
+        </div>
+
+        <div class="campo">
           <label for="ppFecha">Fecha</label>
           <input
             id="ppFecha"
@@ -247,6 +264,27 @@
             Ver también los días sin movimientos
           </label>
         </div>
+        @if (cuentas().length) {
+          <div class="filtro">
+            <label for="ppFiltroCuenta" class="visualmente-oculto"
+              >Ver los movimientos de</label
+            >
+            <app-selector
+              idCampo="ppFiltroCuenta"
+              [opciones]="opcionesFiltro()"
+              [(valor)]="filtroCuenta"
+              marcador="Todas las cuentas"
+            />
+            @if (cuentaFiltrada(); as cf) {
+              <p class="filtro-saldo">
+                <span class="muted">Saldo de {{ cf.nombre }}</span>
+                <span class="cifra" [class.negativo]="cf.saldo < 0">{{
+                  cf.saldo | pesosExactos
+                }}</span>
+              </p>
+            }
+          </div>
+        }
         @if (dias().length) {
           <p class="nota pista">Toca un movimiento para editarlo.</p>
         }
@@ -280,7 +318,15 @@
                       title="Editar"
                       (click)="editar(m)"
                     >
-                      <span class="mov-concepto">{{ m.concepto }}</span>
+                      <span class="mov-info">
+                        <span class="mov-concepto">{{ m.concepto }}</span>
+                        @if (cuentas().length) {
+                          <span class="mov-cuenta">{{
+                            (m.cuenta && nombres().get(m.cuenta)) ||
+                              "Sin cuenta"
+                          }}</span>
+                        }
+                      </span>
                       <span
                         class="mov-monto cifra"
                         [class.ingreso]="m.tipo === 'ingreso'"
@@ -303,10 +349,12 @@
             } @else {
               <p class="nota sin-movs">Sin movimientos.</p>
             }
-            <footer class="dia-saldo">
-              <span class="muted">Saldo al cerrar el día</span>
-              <span class="cifra">{{ d.saldo | pesosExactos }}</span>
-            </footer>
+            @if (!filtroCuenta()) {
+              <footer class="dia-saldo">
+                <span class="muted">Saldo al cerrar el día</span>
+                <span class="cifra">{{ d.saldo | pesosExactos }}</span>
+              </footer>
+            }
           </article>
         } @empty {
           <p class="vacio muted">

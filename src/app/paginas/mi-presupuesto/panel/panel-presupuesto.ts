@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
 import {
@@ -9,8 +10,11 @@ import {
 import { PresupuestoService } from '../../../core/servicios/presupuesto.service';
 import {
   CONCEPTOS_SUGERIDOS,
+  Cuenta,
   MESES,
   Movimiento,
+  nombreCuenta,
+  saldosPorCuenta,
   TipoMovimiento,
   hoyColombia,
   leerMonto,
@@ -39,6 +43,9 @@ const MONTO_CAMPO = new Intl.NumberFormat('es-CO', {
 /** Valor del selector de concepto que deja escribir uno propio. */
 const OTRO = '__otro';
 
+/** Valor de "Sin cuenta" en los selectores de cuenta. */
+const SIN = 'sin';
+
 export { leerMonto, leerTasa };
 
 /**
@@ -50,6 +57,7 @@ export { leerMonto, leerTasa };
   selector: 'app-panel-presupuesto',
   imports: [
     FormsModule,
+    RouterLink,
     EntradaMoneda,
     PesosExactosPipe,
     NavPresupuesto,
@@ -62,6 +70,8 @@ export { leerMonto, leerTasa };
 export class PanelPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
   private readonly dialogo = inject(DialogoService);
+  private readonly ruta = inject(ActivatedRoute);
+  protected readonly SIN = SIN;
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
 
@@ -75,6 +85,36 @@ export class PanelPresupuesto implements OnInit {
   protected readonly todosLosDias = signal(false);
   /** En celular: si la hoja para anotar un movimiento está abierta. */
   protected readonly hojaAbierta = signal(false);
+  /** Las cuentas de la persona (Efectivo, ahorros…). */
+  protected readonly cuentas = signal<Cuenta[]>([]);
+  /** La cuenta elegida en el formulario (SIN = sin cuenta). */
+  protected readonly cuentaElegida = signal(SIN);
+  /** Ver solo los movimientos de una cuenta: '' = todas, SIN o su id. */
+  protected readonly filtroCuenta = signal('');
+
+  protected readonly opcionesCuenta = computed<OpcionSelector[]>(() => [
+    { valor: SIN, texto: 'Sin cuenta' },
+    ...this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
+  ]);
+  protected readonly opcionesFiltro = computed<OpcionSelector[]>(() => [
+    { valor: '', texto: 'Todas las cuentas' },
+    ...this.opcionesCuenta(),
+  ]);
+
+  /** Nombre corto de la cuenta de un movimiento ("Nómina · Bancolombia"). */
+  protected readonly nombres = computed(
+    () => new Map(this.cuentas().map((c) => [c.id, nombreCuenta(c)])),
+  );
+
+  /** La cuenta filtrada con su saldo (si el filtro es una cuenta). */
+  protected readonly cuentaFiltrada = computed(() => {
+    const id = this.filtroCuenta();
+    const c = this.cuentas().find((x) => x.id === id);
+    if (!c) return null;
+    const s = saldosPorCuenta([c], this.movimientos()).get(c.id)!;
+    return { nombre: nombreCuenta(c), saldo: s.saldo };
+  });
+
   /** El movimiento que se está editando en el formulario, si hay uno. */
   protected readonly editando = signal<Movimiento | null>(null);
 
@@ -99,11 +139,20 @@ export class PanelPresupuesto implements OnInit {
     ),
   );
 
-  protected readonly dias = computed(() =>
-    this.todosLosDias()
-      ? this.resumen().dias
-      : this.resumen().dias.filter((d) => d.movimientos.length),
-  );
+  protected readonly dias = computed(() => {
+    const f = this.filtroCuenta();
+    const dias = f
+      ? this.resumen().dias.map((d) => ({
+          ...d,
+          movimientos: d.movimientos.filter((m) =>
+            f === SIN ? !m.cuenta : m.cuenta === f,
+          ),
+        }))
+      : this.resumen().dias;
+    return this.todosLosDias()
+      ? dias
+      : dias.filter((d) => d.movimientos.length);
+  });
 
   protected readonly esMesActual = computed(
     () =>
@@ -161,7 +210,16 @@ export class PanelPresupuesto implements OnInit {
     this.cargando.set(true);
     this.errorCarga.set(false);
     try {
-      this.movimientos.set(await this.presupuesto.movimientos());
+      const [movimientos, cuentas] = await Promise.all([
+        this.presupuesto.movimientos(),
+        // Si las cuentas no cargan, los movimientos se ven igual.
+        this.presupuesto.cuentas().catch(() => [] as Cuenta[]),
+      ]);
+      this.movimientos.set(movimientos);
+      this.cuentas.set(cuentas);
+      const f = this.ruta.snapshot.queryParamMap.get('cuenta');
+      if (f && (f === SIN || cuentas.some((c) => c.id === f)))
+        this.filtroCuenta.set(f);
     } catch {
       this.errorCarga.set(true);
     } finally {
@@ -182,6 +240,7 @@ export class PanelPresupuesto implements OnInit {
       tipo: this.tipo(),
       concepto: this.concepto().trim().slice(0, 80),
       monto: leerMonto(this.monto()),
+      cuenta: this.cuentaElegida() === SIN ? null : this.cuentaElegida(),
     };
     const editado = this.editando();
     try {
@@ -226,6 +285,11 @@ export class PanelPresupuesto implements OnInit {
       this.conceptoOtro.set(m.concepto);
     }
     this.fecha.set(m.fecha);
+    this.cuentaElegida.set(
+      m.cuenta && this.cuentas().some((c) => c.id === m.cuenta)
+        ? m.cuenta
+        : SIN,
+    );
     this.intento.set(false);
     this.errorGuardar.set(null);
     this.abrirHoja();
@@ -239,9 +303,12 @@ export class PanelPresupuesto implements OnInit {
   }
 
   private vaciarFormulario(): void {
+    // Al anotar varios seguidos se queda la misma cuenta; al terminar de
+    // editar, el formulario vuelve a como estaba.
     if (this.editando()) {
       this.editando.set(null);
       this.fecha.set(this.hoy);
+      this.cuentaElegida.set(SIN);
     }
     this.conceptoElegido.set('');
     this.conceptoOtro.set('');

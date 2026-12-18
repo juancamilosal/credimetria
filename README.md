@@ -630,6 +630,21 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   caben juntos, el valor baja a su propia línea (`.mov-texto`); en los
   bolsillos el saldo y la tasa van a lo ancho, y en "Tu presupuesto vs. lo
   real" el detalle baja debajo del valor.
+- **Cuentas** (`/mi-presupuesto/cuentas`, pestaña "Cuentas"): la persona
+  crea sus cuentas (Efectivo, ahorros, corriente, billetera digital u otra)
+  con banco (lista de bancos y billeteras de Colombia u "Otro"), número
+  completo (en pantalla se ve •••• 8901 con "Ver número" y "Copiar") y el
+  saldo con que empieza. El saldo de cada cuenta = saldo inicial + ingresos −
+  salidas de sus movimientos (`saldosPorCuenta`). Al anotar o editar un
+  movimiento se elige "¿A dónde llegó?" o "¿De dónde salió?" (o "Sin
+  cuenta"); cada movimiento muestra su cuenta debajo del concepto y la lista
+  se filtra por cuenta (también con `?cuenta=<id>` o `?cuenta=sin`). Los
+  movimientos anteriores quedan "Sin cuenta" y se les asigna una al
+  editarlos. Al borrar una cuenta sus movimientos no se borran: quedan sin
+  cuenta. Rutas `GET/POST /api/presupuesto/cuentas` y
+  `PATCH/DELETE /api/presupuesto/cuentas/:id`; colección
+  `cuentas_presupuesto` y campo `movimientos_presupuesto.cuenta` (SET NULL),
+  creados por `servidor/scripts/crear-presupuesto.mjs`.
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como

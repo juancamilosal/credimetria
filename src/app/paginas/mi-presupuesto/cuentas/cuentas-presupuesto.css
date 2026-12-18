@@ -1,0 +1,243 @@
+.pagina {
+  padding-block: 28px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+.intro {
+  max-width: 70ch;
+}
+
+.cuerpo {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.formulario {
+  position: sticky;
+  top: 90px;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-bloque);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-margin-top: 90px;
+}
+
+.campo .nota {
+  font-size: 13px;
+}
+
+.opcional {
+  font-weight: 400;
+  color: var(--cm-gris);
+}
+
+.botones {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Total: el bloque azul de arriba, como en los bolsillos */
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--cm-bloque);
+  color: #ffffff;
+  border-radius: var(--cm-r-bloque);
+  padding: 20px 24px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.total-etq {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--cm-bloque-sub);
+}
+
+.total-valor {
+  font-size: clamp(18px, 9cqi, 32px);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.total-nota {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cm-bloque-sub);
+}
+
+.efectivo {
+  align-self: flex-start;
+}
+
+/* Cada cuenta */
+.cuenta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-tarjeta);
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.cuenta.editando {
+  border-color: var(--cm-marca-600);
+  background: var(--cm-marca-100);
+}
+
+.c-cabeza {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.c-icono {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 18px;
+  background: var(--cm-marca-100);
+  color: var(--cm-marca-600);
+}
+
+.c-icono[data-tipo="efectivo"] {
+  background: var(--cm-ahorro-100);
+  color: var(--cm-ahorro-700);
+}
+
+.c-nombre {
+  min-width: 0;
+}
+
+.c-nombre h3,
+.c-nombre p {
+  overflow-wrap: break-word;
+}
+
+.c-nombre p {
+  font-size: 14px;
+}
+
+.c-saldo {
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.c-saldo.negativo {
+  color: var(--cm-error);
+}
+
+.c-numero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  font-size: 14px;
+}
+
+.c-numero .cifra {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.c-movs .cifra {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.entra {
+  color: var(--cm-ahorro-700);
+}
+
+.sale {
+  color: var(--cm-error);
+}
+
+.c-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cm-linea-suave);
+}
+
+.peligro {
+  color: var(--cm-error);
+}
+
+.vacio {
+  padding: 24px;
+  text-align: center;
+  border: 1px dashed var(--cm-linea);
+  border-radius: var(--cm-r-tarjeta);
+}
+
+@media (max-width: 900px) {
+  .cuerpo {
+    grid-template-columns: 1fr;
+  }
+
+  .formulario {
+    position: static;
+  }
+
+  /* En celular primero las cuentas, luego el formulario */
+  .lista {
+    order: -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .c-cabeza {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+
+  .c-icono {
+    width: 36px;
+    height: 36px;
+  }
+
+  .c-saldo {
+    grid-column: 1 / -1;
+    font-size: 20px;
+  }
+}

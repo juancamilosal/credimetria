@@ -18,6 +18,111 @@ export interface Movimiento {
   monto: number;
   /** Fecha y hora en que se anotó (ISO). Solo sirve para ordenar. */
   creado?: string | null;
+  /** La cuenta de donde salió o a donde llegó; null = sin cuenta. */
+  cuenta?: string | null;
+}
+
+export type TipoCuenta =
+  | 'efectivo'
+  | 'ahorros'
+  | 'corriente'
+  | 'billetera'
+  | 'otra';
+
+export const TIPOS_CUENTA: { valor: TipoCuenta; texto: string }[] = [
+  { valor: 'efectivo', texto: 'Efectivo' },
+  { valor: 'ahorros', texto: 'Cuenta de ahorros' },
+  { valor: 'corriente', texto: 'Cuenta corriente' },
+  { valor: 'billetera', texto: 'Billetera digital' },
+  { valor: 'otra', texto: 'Otra' },
+];
+
+/** Bancos y billeteras más usados en Colombia (más "Otro"). */
+export const BANCOS = [
+  'Bancolombia',
+  'Davivienda',
+  'Banco de Bogotá',
+  'BBVA',
+  'Banco de Occidente',
+  'Banco Popular',
+  'Banco AV Villas',
+  'Banco Caja Social',
+  'Scotiabank Colpatria',
+  'Itaú',
+  'Banco Agrario',
+  'Banco Falabella',
+  'Banco Pichincha',
+  'Banco GNB Sudameris',
+  'Banco W',
+  'Bancamía',
+  'Banco Finandina',
+  'Lulo Bank',
+  'Nu',
+  'Nequi',
+  'Daviplata',
+  'RappiPay',
+  'Dale!',
+  'Movii',
+  'Ualá',
+];
+
+export interface Cuenta {
+  id: string;
+  nombre: string;
+  tipo: TipoCuenta;
+  banco: string;
+  numero: string;
+  /** Saldo con que empezó a anotar en esta cuenta. */
+  saldoInicial: number;
+}
+
+export type CuentaNueva = Omit<Cuenta, 'id'>;
+
+/** "Nómina · Bancolombia" o "Efectivo". */
+export function nombreCuenta(c: Cuenta): string {
+  const repetido = c.nombre.toLowerCase().includes(c.banco.toLowerCase());
+  return c.banco && c.tipo !== 'efectivo' && !repetido
+    ? `${c.nombre} · ${c.banco}`
+    : c.nombre;
+}
+
+export interface SaldoCuenta {
+  /** Saldo inicial + lo que entró − lo que salió (todos los meses). */
+  saldo: number;
+  entro: number;
+  salio: number;
+  movimientos: number;
+}
+
+/** El saldo de cada cuenta con sus movimientos (por id de cuenta). */
+export function saldosPorCuenta(
+  cuentas: readonly Cuenta[],
+  movimientos: readonly Movimiento[],
+): Map<string, SaldoCuenta> {
+  const r = new Map<string, SaldoCuenta>(
+    cuentas.map((c) => [
+      c.id,
+      { saldo: c.saldoInicial, entro: 0, salio: 0, movimientos: 0 },
+    ]),
+  );
+  for (const m of movimientos) {
+    const s = m.cuenta ? r.get(m.cuenta) : undefined;
+    if (!s) continue;
+    s.movimientos++;
+    if (m.tipo === 'ingreso') {
+      s.entro += m.monto;
+      s.saldo += m.monto;
+    } else {
+      s.salio += m.monto;
+      s.saldo -= m.monto;
+    }
+  }
+  for (const s of r.values()) {
+    s.saldo = Math.round(s.saldo * 100) / 100;
+    s.entro = Math.round(s.entro * 100) / 100;
+    s.salio = Math.round(s.salio * 100) / 100;
+  }
+  return r;
 }
 
 export interface DiaPresupuesto {

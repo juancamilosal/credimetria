@@ -67,6 +67,7 @@ export const FRECUENCIAS = {
 const MAX_MOVIMIENTOS = 20_000;
 const MAX_RECORDATORIOS = 100;
 const MAX_BOLSILLOS = 30;
+const MAX_CUENTAS = 30;
 const MAX_PARTIDAS = 100;
 
 // ---------------------------------------------------------------- utilidades
@@ -207,7 +208,11 @@ export function validarMovimiento(c, hoy) {
     tipo: c?.tipo,
     concepto: texto(c?.concepto, 80),
     monto: Number(c?.monto),
+    // La cuenta de donde salió o a donde llegó (opcional).
+    cuenta: c?.cuenta == null || c.cuenta === "" ? null : c.cuenta,
   };
+  if (m.cuenta !== null && !/^[\w-]{1,40}$/.test(String(m.cuenta)))
+    return { error: "cuenta" };
   if (!esFecha(m.fecha) || m.fecha > hoy || m.fecha < "1990-01-01")
     return { error: "fecha" };
   if (!["ingreso", "retiro"].includes(m.tipo)) return { error: "tipo" };
@@ -249,6 +254,37 @@ export function validarRecordatorio(c) {
  * Nequi…), con el saldo que ella escribe y la tasa E.A. que le pagan.
  * `hoy` queda como fecha del saldo para estimar lo que ha rentado desde ahí.
  */
+export const TIPOS_CUENTA = [
+  "efectivo",
+  "ahorros",
+  "corriente",
+  "billetera",
+  "otra",
+];
+
+/**
+ * Una cuenta de la persona (Efectivo, ahorros, Nequi…) con su banco, su
+ * número y el saldo con que empezó a anotar; el saldo actual lo calcula la
+ * pantalla con los movimientos de esa cuenta.
+ */
+export function validarCuenta(c) {
+  const efectivo = c?.tipo === "efectivo";
+  const d = {
+    nombre: texto(c?.nombre, 60),
+    tipo: c?.tipo,
+    banco: efectivo ? "" : texto(c?.banco, 60),
+    numero: efectivo ? "" : texto(c?.numero, 30),
+    saldo_inicial: Number(c?.saldoInicial ?? 0),
+  };
+  if (!d.nombre) return { error: "nombre" };
+  if (!TIPOS_CUENTA.includes(d.tipo)) return { error: "tipo" };
+  if (!/^[0-9A-Za-z -]*$/.test(d.numero)) return { error: "numero" };
+  if (!Number.isFinite(d.saldo_inicial) || Math.abs(d.saldo_inicial) > 1e13)
+    return { error: "saldo" };
+  d.saldo_inicial = Math.round(d.saldo_inicial * 100) / 100;
+  return { cuenta: d };
+}
+
 export function validarBolsillo(c, hoy) {
   const b = {
     nombre: texto(c?.nombre, 60),
@@ -469,12 +505,15 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const R = "recordatorios_presupuesto";
   const B = "bolsillos_presupuesto";
   const P = "partidas_presupuesto";
+  const C = "cuentas_presupuesto";
+  const CAMPOS_CUE = "id,nombre,tipo,banco,numero,saldo_inicial";
+  const cue = (x) => ({ ...x, saldo_inicial: num(x.saldo_inicial) ?? 0 });
   const CAMPOS_PAR =
     "id,tipo,categoria,concepto,monto,dia,recordatorio,excluida";
   const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
   const CAMPOS_BOL =
     "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
-  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto,date_created";
+  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto,cuenta,date_created";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
   return {
@@ -502,7 +541,7 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       api("PATCH", `/items/${U}/${encodeURIComponent(id)}`, d),
     borrarUsuario: async (id) => {
       // Primero lo de la persona (las relaciones también borran en cascada).
-      for (const col of [M, R, B, P]) {
+      for (const col of [M, R, B, P, C]) {
         const ids = (
           await api(
             "GET",
@@ -564,6 +603,28 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       ),
     borrarRecordatorio: (id) =>
       api("DELETE", `/items/${R}/${encodeURIComponent(id)}`),
+    cuentas: async (usuario) =>
+      (
+        await api(
+          "GET",
+          `/items/${C}?limit=-1&fields=${CAMPOS_CUE}&sort=date_created&filter=${filtro({ usuario: { _eq: usuario } })}`,
+        )
+      ).map(cue),
+    cuentaDe: (usuario, id) =>
+      uno(C, { id: { _eq: id }, usuario: { _eq: usuario } }),
+    crearCuenta: async (d) =>
+      cue(await api("POST", `/items/${C}?fields=${CAMPOS_CUE}`, d)),
+    cambiarCuenta: async (id, d) =>
+      cue(
+        await api(
+          "PATCH",
+          `/items/${C}/${encodeURIComponent(id)}?fields=${CAMPOS_CUE}`,
+          d,
+        ),
+      ),
+    // Los movimientos de la cuenta quedan sin cuenta (on_delete SET NULL).
+    borrarCuenta: (id) =>
+      api("DELETE", `/items/${C}/${encodeURIComponent(id)}`),
     bolsillos: async (usuario) =>
       (
         await api(
@@ -1283,6 +1344,74 @@ export function rutasPresupuesto(
     }),
   );
 
+  // ---- cuentas (Efectivo, ahorros, Nequi…)
+
+  /** Sin cuenta vale; si trae una, tiene que ser de la persona. */
+  const cuentaValida = async (usuario, id) =>
+    id === null || !!(await almacen.cuentaDe(usuario, id));
+
+  const cuentaDineroPublica = (c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    tipo: c.tipo,
+    banco: c.banco ?? "",
+    numero: c.numero ?? "",
+    saldoInicial: Number(c.saldo_inicial ?? 0),
+  });
+
+  r.get(
+    "/cuentas",
+    conSesion,
+    envolver(async (req, res) => {
+      res.json({
+        cuentas: (await almacen.cuentas(req.usuario.id)).map(cuentaDineroPublica),
+      });
+    }),
+  );
+
+  r.post(
+    "/cuentas",
+    conSesion,
+    envolver(async (req, res) => {
+      const v = validarCuenta(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      if ((await almacen.cuentas(req.usuario.id)).length >= MAX_CUENTAS)
+        return res.status(400).json({ error: "maximo" });
+      const c = await almacen.crearCuenta({
+        ...v.cuenta,
+        usuario: req.usuario.id,
+      });
+      res.status(201).json({ cuenta: cuentaDineroPublica(c) });
+    }),
+  );
+
+  r.patch(
+    "/cuentas/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.cuentaDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      const v = validarCuenta(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      res.json({
+        cuenta: cuentaDineroPublica(
+          await almacen.cambiarCuenta(req.params.id, v.cuenta),
+        ),
+      });
+    }),
+  );
+
+  r.delete(
+    "/cuentas/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      if (!(await almacen.cuentaDe(req.usuario.id, req.params.id)))
+        return res.status(404).json({ error: "No existe." });
+      await almacen.borrarCuenta(req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
   // ---- movimientos
 
   r.get(
@@ -1300,6 +1429,8 @@ export function rutasPresupuesto(
       const { hoy } = ahoraColombia(ahora());
       const v = validarMovimiento(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
+      if (!(await cuentaValida(req.usuario.id, v.movimiento.cuenta)))
+        return res.status(400).json({ error: "cuenta" });
       if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
         return res.status(400).json({ error: "maximo" });
       const m = await almacen.crearMovimiento({
@@ -1319,6 +1450,8 @@ export function rutasPresupuesto(
       const { hoy } = ahoraColombia(ahora());
       const v = validarMovimiento(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
+      if (!(await cuentaValida(req.usuario.id, v.movimiento.cuenta)))
+        return res.status(400).json({ error: "cuenta" });
       res.json({
         movimiento: await almacen.cambiarMovimiento(
           req.params.id,

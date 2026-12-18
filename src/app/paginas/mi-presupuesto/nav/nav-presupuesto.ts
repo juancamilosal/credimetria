@@ -26,6 +26,12 @@ import { PresupuestoService } from '../../../core/servicios/presupuesto.service'
         >Movimientos</a
       >
       <a
+        routerLink="/mi-presupuesto/cuentas"
+        routerLinkActive="activa"
+        ariaCurrentWhenActive="page"
+        >Cuentas</a
+      >
+      <a
         routerLink="/mi-presupuesto/resumen"
         routerLinkActive="activa"
         ariaCurrentWhenActive="page"

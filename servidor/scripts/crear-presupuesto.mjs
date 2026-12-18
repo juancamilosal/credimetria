@@ -1,8 +1,8 @@
 // Crea en Directus lo de Mi presupuesto: las colecciones
 // `usuarios_presupuesto`, `movimientos_presupuesto`,
-// `recordatorios_presupuesto`, `bolsillos_presupuesto` y
-// `partidas_presupuesto` (con borrado en cascada), la política "Servidor
-// presupuesto" (solo esas 5 colecciones) y
+// `recordatorios_presupuesto`, `bolsillos_presupuesto`,
+// `partidas_presupuesto` y `cuentas_presupuesto` (con borrado en cascada),
+// la política "Servidor presupuesto" (solo esas 6 colecciones) y
 // su usuario con token,
 // que es el PRESUPUESTO_TOKEN del servidor web. Se puede correr varias
 // veces: lo que ya existe no se toca.
@@ -197,8 +197,76 @@ const MOVIMIENTOS = {
       type: "decimal",
       schema: { numeric_precision: 16, numeric_scale: 2, is_nullable: false },
     },
+    {
+      field: "cuenta",
+      type: "uuid",
+      schema: { is_nullable: true },
+      meta: {
+        interface: "select-dropdown-m2o",
+        special: ["m2o"],
+        display: "related-values",
+        display_options: { template: "{{nombre}}" },
+        note: "De dónde salió o a dónde llegó (opcional)",
+      },
+    },
   ],
 };
+
+const CUENTAS = {
+  collection: "cuentas_presupuesto",
+  meta: {
+    icon: "account_balance",
+    note: "Cuentas de cada persona (Efectivo, ahorros, Nequi…) para sus movimientos",
+    display_template: "{{nombre}}",
+  },
+  schema: {},
+  fields: [
+    ID,
+    CREADO,
+    USUARIO_REL,
+    { field: "nombre", type: "string", schema: { is_nullable: false } },
+    {
+      field: "tipo",
+      type: "string",
+      schema: { is_nullable: false },
+      meta: {
+        interface: "select-dropdown",
+        options: {
+          choices: opciones([
+            ["efectivo", "Efectivo"],
+            ["ahorros", "Cuenta de ahorros"],
+            ["corriente", "Cuenta corriente"],
+            ["billetera", "Billetera digital"],
+            ["otra", "Otra"],
+          ]),
+        },
+      },
+    },
+    { field: "banco", type: "string" },
+    { field: "numero", type: "string", meta: { note: "Número de la cuenta" } },
+    {
+      field: "saldo_inicial",
+      type: "decimal",
+      schema: { numeric_precision: 16, numeric_scale: 2, default_value: 0 },
+      meta: { note: "Saldo con que empezó a anotar en esta cuenta" },
+    },
+  ],
+};
+
+/** Los movimientos de una cuenta borrada quedan sin cuenta. */
+async function relacionCuenta() {
+  const ya = await api("GET", "/relations/movimientos_presupuesto").then((rs) =>
+    rs.some((r) => r.field === "cuenta"),
+  );
+  if (ya) return;
+  await api("POST", "/relations", {
+    collection: "movimientos_presupuesto",
+    field: "cuenta",
+    related_collection: "cuentas_presupuesto",
+    schema: { on_delete: "SET NULL" },
+  });
+  console.log("Relación movimientos_presupuesto.cuenta → cuentas_presupuesto");
+}
 
 const BOLSILLOS = {
   collection: "bolsillos_presupuesto",
@@ -447,6 +515,7 @@ async function politica() {
     "recordatorios_presupuesto",
     "bolsillos_presupuesto",
     "partidas_presupuesto",
+    "cuentas_presupuesto",
   ]) {
     for (const accion of ["create", "read", "update", "delete"]) {
       const hay = await api(
@@ -503,5 +572,8 @@ await relacionUsuario("recordatorios_presupuesto");
 await crearColeccion(PARTIDAS);
 await relacionUsuario("bolsillos_presupuesto");
 await relacionUsuario("partidas_presupuesto");
+await crearColeccion(CUENTAS);
+await relacionUsuario("cuentas_presupuesto");
+await relacionCuenta();
 await usuarioServidor(await politica());
 console.log("Listo.");

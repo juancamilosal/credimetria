@@ -7,7 +7,12 @@ import { Injectable, inject, signal } from '@angular/core';
  */
 export const CLAVE_NOMBRE_PRESUPUESTO = 'cm_presupuesto_nombre';
 import { firstValueFrom } from 'rxjs';
-import { Movimiento, TipoMovimiento } from '../utilidades/presupuesto';
+import {
+  Cuenta,
+  CuentaNueva,
+  Movimiento,
+  TipoMovimiento,
+} from '../utilidades/presupuesto';
 import { VERSION_POLITICA } from './prospectos.service';
 
 export interface CuentaPresupuesto {
@@ -253,6 +258,7 @@ export class PresupuestoService {
     tipo: TipoMovimiento;
     concepto: string;
     monto: number;
+    cuenta?: string | null;
   }): Promise<Movimiento> {
     const r = await this.post<{ movimiento: Movimiento }>('/movimientos', m);
     return r.movimiento;
@@ -265,6 +271,7 @@ export class PresupuestoService {
       tipo: TipoMovimiento;
       concepto: string;
       monto: number;
+      cuenta?: string | null;
     },
   ): Promise<Movimiento> {
     const r = await firstValueFrom(
@@ -279,6 +286,32 @@ export class PresupuestoService {
   async borrarMovimiento(id: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${this.api}/movimientos/${encodeURIComponent(id)}`),
+    );
+  }
+
+  async cuentas(): Promise<Cuenta[]> {
+    const r = await firstValueFrom(
+      this.http.get<{ cuentas: Cuenta[] }>(`${this.api}/cuentas`),
+    );
+    return r.cuentas;
+  }
+
+  /** Crea la cuenta, o la cambia si viene `id`. */
+  async guardarCuenta(c: CuentaNueva, id?: string): Promise<Cuenta> {
+    const r = await firstValueFrom(
+      id
+        ? this.http.patch<{ cuenta: Cuenta }>(
+            `${this.api}/cuentas/${encodeURIComponent(id)}`,
+            c,
+          )
+        : this.http.post<{ cuenta: Cuenta }>(`${this.api}/cuentas`, c),
+    );
+    return r.cuenta;
+  }
+
+  async borrarCuentaDinero(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`${this.api}/cuentas/${encodeURIComponent(id)}`),
     );
   }
 

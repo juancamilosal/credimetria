@@ -23,9 +23,12 @@ const CENTAVOS = new Intl.NumberFormat('es-CO', {
  */
 export function formatoPesosExactos(valor: number): string {
   const centavos = Math.round(valor * 100) / 100;
-  if (Number.isInteger(centavos)) return '$' + PESOS.format(centavos);
-  const signo = centavos < 0 ? '-' : '';
-  return signo + '$' + CENTAVOS.format(Math.abs(centavos));
+  // El signo va antes del $: −$45.000 (no $-45.000).
+  const signo = centavos < 0 ? '−' : '';
+  const n = Math.abs(centavos);
+  return (
+    signo + '$' + (Number.isInteger(n) ? PESOS.format(n) : CENTAVOS.format(n))
+  );
 }
 
 /** 21.48 → "21,48 %"; sin dato → "—". */

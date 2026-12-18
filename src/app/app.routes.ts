@@ -206,6 +206,16 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'mi-presupuesto/cuentas',
+    title: 'Cuentas · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/cuentas/cuentas-presupuesto').then(
+        (m) => m.CuentasPresupuesto,
+      ),
+  },
+  {
     path: 'mi-presupuesto/resumen',
     title: 'Resumen · Mi presupuesto · Credimetría',
     data: { noIndexar: true },
