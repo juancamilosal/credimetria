@@ -537,7 +537,9 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   restablecer la contraseña cierra las demás sesiones (`sesion_version`).
   Límites por IP y por correo, y solo JSON del mismo origen.
 - **Movimientos:** ingresos y retiros con concepto y fecha, por mes y año
-  (en "Anotar movimiento" el tipo elegido, Ingreso o Retiro, va en azul);
+  (en "Anotar movimiento" el tipo elegido, Ingreso o Retiro, va en azul; el
+  concepto se elige de una lista según el tipo o con "Otro (escríbelo)" se
+  escribe uno propio);
   rendimiento diario compuesto sobre el saldo al cerrar el día con la tasa
   E.A. que pone la persona (`core/utilidades/presupuesto.ts`). Hasta 20.000
   movimientos por cuenta.
@@ -548,6 +550,10 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   cada hora (y al minuto de arrancar) y manda los correos entre 7 a. m. y
   9 p. m. hora de Colombia; `avisado_para` y `avisado_dia_para` evitan
   repetir el aviso del mismo pago.
+- **Listas:** las de concepto, tipo, "Se repite" y "Avisarme" usan
+  `compartido/selector/` (`app-selector`) en lugar del select del navegador:
+  mismo estilo en claro y oscuro, y se maneja con el teclado (flechas, Inicio,
+  Fin, Enter, Escape y la primera letra).
 - **Mi cuenta:** datos, tasa y borrar la cuenta con todo (pide la
   contraseña; en Directus se borra en cascada).
 - **Directus:** colecciones `usuarios_presupuesto`,

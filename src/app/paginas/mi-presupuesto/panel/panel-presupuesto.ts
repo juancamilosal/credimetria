@@ -19,6 +19,10 @@ import {
   rendimientoDelDia,
   resumenMes,
 } from '../../../core/utilidades/presupuesto';
+import {
+  OpcionSelector,
+  Selector,
+} from '../../../compartido/selector/selector';
 import { NavPresupuesto } from '../nav/nav-presupuesto';
 
 const DIA = new Intl.DateTimeFormat('es-CO', {
@@ -27,6 +31,9 @@ const DIA = new Intl.DateTimeFormat('es-CO', {
   month: 'long',
   timeZone: 'UTC',
 });
+
+/** Valor del selector de concepto que deja escribir uno propio. */
+const OTRO = '__otro';
 
 /** "1.250.000,50" → 1250000.5 */
 export function leerMonto(texto: string): number {
@@ -47,7 +54,7 @@ export function leerTasa(texto: string): number | null {
  */
 @Component({
   selector: 'app-panel-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto],
+  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto, Selector],
   templateUrl: './panel-presupuesto.html',
   styleUrl: './panel-presupuesto.css',
 })
@@ -56,7 +63,6 @@ export class PanelPresupuesto implements OnInit {
   private readonly destruir = inject(DestroyRef);
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
-  protected readonly sugeridos = CONCEPTOS_SUGERIDOS;
 
   protected readonly movimientos = signal<Movimiento[]>([]);
   protected readonly tasa = signal(0);
@@ -122,7 +128,19 @@ export class PanelPresupuesto implements OnInit {
   // Nuevo movimiento
   protected readonly tipo = signal<TipoMovimiento>('retiro');
   protected readonly fecha = signal(this.hoy);
-  protected readonly concepto = signal('');
+  /** El concepto elegido de la lista, u OTRO para escribirlo. */
+  protected readonly conceptoElegido = signal('');
+  protected readonly conceptoOtro = signal('');
+  protected readonly OTRO = OTRO;
+  protected readonly opcionesConcepto = computed<OpcionSelector[]>(() => [
+    ...CONCEPTOS_SUGERIDOS[this.tipo()].map((c) => ({ valor: c, texto: c })),
+    { valor: OTRO, texto: 'Otro (escríbelo)' },
+  ]);
+  protected readonly concepto = computed(() =>
+    this.conceptoElegido() === OTRO
+      ? this.conceptoOtro()
+      : this.conceptoElegido(),
+  );
   protected readonly monto = signal('');
   protected readonly intento = signal(false);
   protected readonly montoValido = computed(() => leerMonto(this.monto()) > 0);
@@ -130,6 +148,13 @@ export class PanelPresupuesto implements OnInit {
   protected readonly fechaValida = computed(
     () => /^\d{4}-\d{2}-\d{2}$/.test(this.fecha()) && this.fecha() <= this.hoy,
   );
+
+  /** Cambia entre ingreso y retiro; la lista de conceptos es otra. */
+  protected cambiarTipo(t: TipoMovimiento): void {
+    if (t === this.tipo()) return;
+    this.tipo.set(t);
+    if (this.conceptoElegido() !== OTRO) this.conceptoElegido.set('');
+  }
 
   protected nombreDia(fecha: string): string {
     const texto = DIA.format(new Date(`${fecha}T00:00:00Z`));
@@ -203,7 +228,8 @@ export class PanelPresupuesto implements OnInit {
       // Se ve el mes del movimiento que se acaba de anotar.
       this.anio.set(Number(nuevo.fecha.slice(0, 4)));
       this.mes.set(Number(nuevo.fecha.slice(5, 7)));
-      this.concepto.set('');
+      this.conceptoElegido.set('');
+      this.conceptoOtro.set('');
       this.monto.set('');
       this.intento.set(false);
     } catch {

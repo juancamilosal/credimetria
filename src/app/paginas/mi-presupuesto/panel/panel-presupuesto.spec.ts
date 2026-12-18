@@ -77,8 +77,17 @@ describe('PanelPresupuesto', () => {
       campo.value = valor;
       campo.dispatchEvent(new Event('input'));
     };
+    const elegir = (texto: string) => {
+      html.querySelector<HTMLButtonElement>('#ppConcepto')!.click();
+      fixture.detectChanges();
+      const opcion = [
+        ...html.querySelectorAll<HTMLElement>('[role=option]'),
+      ].find((o) => o.textContent!.trim() === texto)!;
+      opcion.click();
+      fixture.detectChanges();
+    };
     escribir('ppMonto', '50000');
-    escribir('ppConcepto', 'Mercado');
+    elegir('Mercado');
     fixture.detectChanges();
     await fixture.whenStable();
     html
@@ -96,5 +105,44 @@ describe('PanelPresupuesto', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(html.querySelectorAll('.mov').length).toBe(2);
+  });
+
+  it('con "Otro" se escribe el concepto que uno quiera', async () => {
+    const { fixture, http, html } = await crear();
+    const monto = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    monto.value = '20000';
+    monto.dispatchEvent(new Event('input'));
+    html.querySelector<HTMLButtonElement>('#ppConcepto')!.click();
+    fixture.detectChanges();
+    const opciones = [...html.querySelectorAll<HTMLElement>('[role=option]')];
+    expect(opciones.at(-1)!.textContent!.trim()).toBe('Otro (escríbelo)');
+    opciones.at(-1)!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const otro = html.querySelector<HTMLInputElement>('#ppConceptoOtro')!;
+    otro.value = 'Gimnasio';
+    otro.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    expect(pedido.request.body.concepto).toBe('Gimnasio');
+    pedido.flush({ movimiento: { id: 'm3', ...pedido.request.body } });
+  });
+
+  it('sin concepto no se guarda y lo pide', async () => {
+    const { fixture, http, html } = await crear();
+    const monto = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    monto.value = '20000';
+    monto.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    fixture.detectChanges();
+    http.expectNone('/api/presupuesto/movimientos');
+    expect(html.textContent).toContain('Elige el concepto.');
   });
 });

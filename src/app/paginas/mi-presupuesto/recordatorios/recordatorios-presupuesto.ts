@@ -14,6 +14,10 @@ import {
   hoyColombia,
   siguientePago,
 } from '../../../core/utilidades/presupuesto';
+import {
+  OpcionSelector,
+  Selector,
+} from '../../../compartido/selector/selector';
 import { NavPresupuesto } from '../nav/nav-presupuesto';
 import { leerMonto } from '../panel/panel-presupuesto';
 
@@ -57,7 +61,7 @@ interface Borrador {
  */
 @Component({
   selector: 'app-recordatorios-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto],
+  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto, Selector],
   templateUrl: './recordatorios-presupuesto.html',
   styleUrl: './recordatorios-presupuesto.css',
 })
@@ -67,6 +71,16 @@ export class RecordatoriosPresupuesto implements OnInit {
   protected readonly tipos = TIPOS_RECORDATORIO;
   protected readonly frecuencias = FRECUENCIAS;
   protected readonly diasAntes = DIAS_ANTES;
+  protected readonly opcionesTipo: OpcionSelector[] = TIPOS_RECORDATORIO.map(
+    (t) => ({ valor: t.id, texto: t.texto }),
+  );
+  protected readonly opcionesFrecuencia: OpcionSelector[] = FRECUENCIAS.map(
+    (f) => ({ valor: f.id, texto: f.texto }),
+  );
+  protected readonly opcionesDias: OpcionSelector[] = DIAS_ANTES.map((d) => ({
+    valor: String(d.valor),
+    texto: d.texto,
+  }));
 
   protected readonly lista = signal<Recordatorio[]>([]);
   protected readonly cargando = signal(true);

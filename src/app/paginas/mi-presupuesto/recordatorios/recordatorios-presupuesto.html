@@ -28,7 +28,7 @@
           id="rcTitulo"
           name="titulo"
           maxlength="80"
-          placeholder="Ej.: Cuota del carro, Tarjeta Visa, Energía"
+          placeholder="Ej.: Cuota del carro"
           [ngModel]="b().titulo"
           (ngModelChange)="cambiar('titulo', $event)"
           [attr.aria-invalid]="intento() && invalidos().titulo"
@@ -38,19 +38,15 @@
         }
       </div>
 
-      <div class="dos">
+      <div class="dos tipo-valor">
         <div class="campo">
           <label for="rcTipo">Tipo</label>
-          <select
-            id="rcTipo"
-            name="tipo"
-            [ngModel]="b().tipo"
-            (ngModelChange)="cambiar('tipo', $event)"
-          >
-            @for (t of tipos; track t.id) {
-              <option [value]="t.id">{{ t.texto }}</option>
-            }
-          </select>
+          <app-selector
+            idCampo="rcTipo"
+            [opciones]="opcionesTipo"
+            [valor]="b().tipo"
+            (valorChange)="cambiar('tipo', $event)"
+          />
         </div>
         <div class="campo">
           <label for="rcMonto"
@@ -87,31 +83,23 @@
         </div>
         <div class="campo">
           <label for="rcFrecuencia">Se repite</label>
-          <select
-            id="rcFrecuencia"
-            name="frecuencia"
-            [ngModel]="b().frecuencia"
-            (ngModelChange)="cambiar('frecuencia', $event)"
-          >
-            @for (f of frecuencias; track f.id) {
-              <option [value]="f.id">{{ f.texto }}</option>
-            }
-          </select>
+          <app-selector
+            idCampo="rcFrecuencia"
+            [opciones]="opcionesFrecuencia"
+            [valor]="b().frecuencia"
+            (valorChange)="cambiar('frecuencia', $event)"
+          />
         </div>
       </div>
 
       <div class="campo">
         <label for="rcDias">Avisarme por correo</label>
-        <select
-          id="rcDias"
-          name="diasAntes"
-          [ngModel]="b().diasAntes"
-          (ngModelChange)="cambiar('diasAntes', +$event)"
-        >
-          @for (d of diasAntes; track d.valor) {
-            <option [value]="d.valor">{{ d.texto }}</option>
-          }
-        </select>
+        <app-selector
+          idCampo="rcDias"
+          [opciones]="opcionesDias"
+          [valor]="'' + b().diasAntes"
+          (valorChange)="cambiar('diasAntes', +$event)"
+        />
       </div>
 
       @if (b().diasAntes > 0) {

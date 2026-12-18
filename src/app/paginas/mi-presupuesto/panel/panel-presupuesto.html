@@ -125,7 +125,7 @@
             class="tipo"
             [class.activo]="tipo() === 'ingreso'"
             [attr.aria-checked]="tipo() === 'ingreso'"
-            (click)="tipo.set('ingreso')"
+            (click)="cambiarTipo('ingreso')"
           >
             + Ingreso
           </button>
@@ -135,7 +135,7 @@
             class="tipo"
             [class.activo]="tipo() === 'retiro'"
             [attr.aria-checked]="tipo() === 'retiro'"
-            (click)="tipo.set('retiro')"
+            (click)="cambiarTipo('retiro')"
           >
             − Retiro o gasto
           </button>
@@ -160,25 +160,35 @@
 
         <div class="campo">
           <label for="ppConcepto">Concepto</label>
-          <input
-            id="ppConcepto"
-            name="concepto"
-            maxlength="80"
-            list="ppConceptos"
-            [placeholder]="
-              tipo() === 'ingreso' ? 'Ej.: Salario' : 'Ej.: Mercado'
-            "
-            [ngModel]="concepto()"
-            (ngModelChange)="concepto.set($event)"
-            [attr.aria-invalid]="intento() && !conceptoValido()"
+          <app-selector
+            idCampo="ppConcepto"
+            [opciones]="opcionesConcepto()"
+            [(valor)]="conceptoElegido"
+            marcador="Elige un concepto"
+            [invalido]="intento() && !conceptoElegido()"
           />
-          <datalist id="ppConceptos">
-            @for (c of sugeridos[tipo()]; track c) {
-              <option [value]="c"></option>
-            }
-          </datalist>
+          @if (conceptoElegido() === OTRO) {
+            <input
+              id="ppConceptoOtro"
+              name="conceptoOtro"
+              maxlength="80"
+              aria-label="Escribe el concepto"
+              [placeholder]="
+                tipo() === 'ingreso'
+                  ? 'Ej.: Bono de fin de año'
+                  : 'Ej.: Gimnasio'
+              "
+              [ngModel]="conceptoOtro()"
+              (ngModelChange)="conceptoOtro.set($event)"
+              [attr.aria-invalid]="intento() && !conceptoValido()"
+            />
+          }
           @if (intento() && !conceptoValido()) {
-            <span class="error">Escribe el concepto.</span>
+            <span class="error">{{
+              conceptoElegido() === OTRO
+                ? "Escribe el concepto."
+                : "Elige el concepto."
+            }}</span>
           }
         </div>
 

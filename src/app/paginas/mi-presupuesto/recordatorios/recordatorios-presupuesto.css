@@ -25,7 +25,7 @@ p {
 
 .cuerpo {
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: 420px 1fr;
   gap: 24px;
   align-items: start;
 }
@@ -45,6 +45,11 @@ p {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+/* El tipo lleva textos largos ("Cuota de crédito"): más ancho que el valor */
+.dos.tipo-valor {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 
 .opcional {
@@ -181,7 +186,8 @@ p {
     gap: 18px;
   }
 
-  .dos {
+  .dos,
+  .dos.tipo-valor {
     grid-template-columns: 1fr;
   }
 }
