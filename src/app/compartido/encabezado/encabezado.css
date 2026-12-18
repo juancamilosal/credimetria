@@ -74,8 +74,40 @@ nav {
   margin-left: auto;
 }
 
-.tema {
+.cuenta {
   order: 2;
+}
+
+.tema {
+  order: 3;
+}
+
+/* "Ingresar" (Mi presupuesto): aparte de la barra, junto al modo oscuro */
+.cuenta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--cm-r-boton);
+  border: 1px solid var(--cm-linea);
+  background: var(--cm-blanco);
+  color: var(--cm-tinta);
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  max-width: 220px;
+}
+
+.cuenta:hover,
+.cuenta.activo {
+  border-color: var(--cm-gris);
+}
+
+.cuenta-texto {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-icono {
@@ -112,21 +144,25 @@ nav {
   border-radius: 8px;
 }
 
-/* Con 5 enlaces el menú ya no cabe en una línea por debajo de ~1120 px */
+/* Con 4 enlaces y "Ingresar" el menú ya no cabe en una línea por debajo de ~1120 px */
 @media (max-width: 1120px) {
-  /* En celular: marca, tema y menú arriba; los enlaces debajo */
-  .tema {
+  /* En celular: marca, cuenta, tema y menú arriba; los enlaces debajo */
+  .cuenta {
     order: 1;
     margin-left: auto;
   }
 
-  .btn-menu {
-    display: inline-flex;
+  .tema {
     order: 2;
   }
 
-  nav {
+  .btn-menu {
+    display: inline-flex;
     order: 3;
+  }
+
+  nav {
+    order: 4;
     margin-left: 0;
   }
 
@@ -251,5 +287,22 @@ nav {
   nav > a,
   .rayas span {
     transition: none !important;
+  }
+}
+
+/* En pantallas angostas "Ingresar" queda solo con el ícono */
+@media (max-width: 560px) {
+  .barra {
+    column-gap: 8px;
+  }
+
+  .cuenta {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .cuenta-texto {
+    display: none;
   }
 }

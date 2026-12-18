@@ -358,6 +358,54 @@
   font-weight: 800;
 }
 
+/* Mi presupuesto: recuadro con borde, distinto de la oferta azul */
+.presupuesto {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  flex-wrap: wrap;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-bloque);
+  padding: 28px 32px;
+}
+
+.presupuesto-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 420px;
+}
+
+.presupuesto-texto h2 {
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 800;
+}
+
+.presupuesto-texto p {
+  margin: 0;
+  max-width: 60ch;
+}
+
+.presupuesto-acciones {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .presupuesto {
+    padding: 22px 20px;
+  }
+
+  .presupuesto-acciones,
+  .presupuesto-acciones .btn {
+    width: 100%;
+  }
+}
+
 /* Tarjetas con foto por tipo de crédito */
 .productos {
   list-style: none;

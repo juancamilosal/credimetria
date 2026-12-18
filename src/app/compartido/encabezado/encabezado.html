@@ -7,6 +7,34 @@
       <app-logo [tamano]="38" />
     </a>
 
+    <a
+      class="cuenta"
+      [routerLink]="nombre() ? '/mi-presupuesto/panel' : '/mi-presupuesto'"
+      routerLinkActive="activo"
+      [attr.aria-label]="
+        nombre() ? 'Mi presupuesto de ' + nombre() : 'Ingresar a Mi presupuesto'
+      "
+      [attr.title]="nombre() ? 'Mi presupuesto' : 'Ingresar'"
+    >
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+      </svg>
+      <span class="cuenta-texto" aria-hidden="true">{{
+        nombre() ? "Hola, " + nombre() : "Ingresar"
+      }}</span>
+    </a>
+
     <button
       class="btn-icono tema"
       type="button"
@@ -89,13 +117,6 @@
           <path d="M9 12l2 2 4-4" />
         </svg>
         Créditos para reportados
-      </a>
-      <a
-        routerLink="/mi-presupuesto"
-        routerLinkActive="activo"
-        ariaCurrentWhenActive="page"
-      >
-        Mi presupuesto
       </a>
       <a routerLink="/asesoria" class="btn btn-principal asesoria"
         >Asesoría gratis</a

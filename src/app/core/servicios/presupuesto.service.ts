@@ -1,5 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
+
+/**
+ * Nombre de quien tiene la sesión abierta, para el botón "Hola, …" del
+ * encabezado. No da acceso a nada: la sesión de verdad es la cookie HttpOnly.
+ */
+export const CLAVE_NOMBRE_PRESUPUESTO = 'cm_presupuesto_nombre';
 import { firstValueFrom } from 'rxjs';
 import { Movimiento, TipoMovimiento } from '../utilidades/presupuesto';
 import { VERSION_POLITICA } from './prospectos.service';
@@ -88,6 +94,26 @@ export class PresupuestoService {
   private readonly api = '/api/presupuesto';
   readonly cuenta = signal<CuentaPresupuesto | null>(null);
 
+  /** Guarda la cuenta abierta y el nombre que muestra el encabezado. */
+  private ponerCuenta(c: CuentaPresupuesto | null): void {
+    this.cuenta.set(c);
+    try {
+      if (c) localStorage.setItem(CLAVE_NOMBRE_PRESUPUESTO, c.nombre);
+      else localStorage.removeItem(CLAVE_NOMBRE_PRESUPUESTO);
+    } catch {
+      // Sin localStorage el encabezado solo dice "Ingresar".
+    }
+  }
+
+  /** El nombre guardado en este navegador, o null (solo en el navegador). */
+  nombreGuardado(): string | null {
+    try {
+      return localStorage.getItem(CLAVE_NOMBRE_PRESUPUESTO);
+    } catch {
+      return null;
+    }
+  }
+
   private post<T>(ruta: string, cuerpo: unknown = {}): Promise<T> {
     return firstValueFrom(this.http.post<T>(this.api + ruta, cuerpo));
   }
@@ -106,7 +132,7 @@ export class PresupuestoService {
     const r = await this.post<{ cuenta: CuentaPresupuesto }>('/confirmar', {
       token,
     });
-    this.cuenta.set(r.cuenta);
+    this.ponerCuenta(r.cuenta);
   }
 
   reenviar(correo: string): Promise<unknown> {
@@ -118,12 +144,12 @@ export class PresupuestoService {
       correo,
       clave,
     });
-    this.cuenta.set(r.cuenta);
+    this.ponerCuenta(r.cuenta);
   }
 
   async salir(): Promise<void> {
     await this.post('/salir').catch(() => null);
-    this.cuenta.set(null);
+    this.ponerCuenta(null);
   }
 
   olvide(correo: string, turnstileToken: string): Promise<unknown> {
@@ -140,11 +166,11 @@ export class PresupuestoService {
       const r = await firstValueFrom(
         this.http.get<{ cuenta: CuentaPresupuesto }>(`${this.api}/yo`),
       );
-      this.cuenta.set(r.cuenta);
+      this.ponerCuenta(r.cuenta);
       return r.cuenta;
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.status === 401) {
-        this.cuenta.set(null);
+        this.ponerCuenta(null);
         return null;
       }
       throw e;
@@ -158,7 +184,7 @@ export class PresupuestoService {
 
   async borrarCuenta(clave: string): Promise<void> {
     await this.post('/borrar-cuenta', { clave });
-    this.cuenta.set(null);
+    this.ponerCuenta(null);
   }
 
   async movimientos(): Promise<Movimiento[]> {
