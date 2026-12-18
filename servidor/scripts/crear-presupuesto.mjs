@@ -187,6 +187,7 @@ const MOVIMIENTOS = {
           choices: opciones([
             ["ingreso", "Ingreso"],
             ["retiro", "Retiro o gasto"],
+            ["traslado", "Traslado entre cuentas"],
           ]),
         },
       },
@@ -207,6 +208,18 @@ const MOVIMIENTOS = {
         display: "related-values",
         display_options: { template: "{{nombre}}" },
         note: "De dónde salió o a dónde llegó (opcional)",
+      },
+    },
+    {
+      field: "cuenta_destino",
+      type: "uuid",
+      schema: { is_nullable: true },
+      meta: {
+        interface: "select-dropdown-m2o",
+        special: ["m2o"],
+        display: "related-values",
+        display_options: { template: "{{nombre}}" },
+        note: "En un traslado, la cuenta a donde llega la plata",
       },
     },
   ],
@@ -254,18 +267,20 @@ const CUENTAS = {
 };
 
 /** Los movimientos de una cuenta borrada quedan sin cuenta. */
-async function relacionCuenta() {
+async function relacionCuenta(campo = "cuenta") {
   const ya = await api("GET", "/relations/movimientos_presupuesto").then((rs) =>
-    rs.some((r) => r.field === "cuenta"),
+    rs.some((r) => r.field === campo),
   );
   if (ya) return;
   await api("POST", "/relations", {
     collection: "movimientos_presupuesto",
-    field: "cuenta",
+    field: campo,
     related_collection: "cuentas_presupuesto",
     schema: { on_delete: "SET NULL" },
   });
-  console.log("Relación movimientos_presupuesto.cuenta → cuentas_presupuesto");
+  console.log(
+    `Relación movimientos_presupuesto.${campo} → cuentas_presupuesto`,
+  );
 }
 
 const BOLSILLOS = {
@@ -575,5 +590,6 @@ await relacionUsuario("partidas_presupuesto");
 await crearColeccion(CUENTAS);
 await relacionUsuario("cuentas_presupuesto");
 await relacionCuenta();
+await relacionCuenta("cuenta_destino");
 await usuarioServidor(await politica());
 console.log("Listo.");

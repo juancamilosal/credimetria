@@ -7,7 +7,8 @@
  * pagan intereses diarios: tasa diaria = (1 + E.A.)^(1/365) − 1.
  */
 
-export type TipoMovimiento = 'ingreso' | 'retiro';
+/** Un traslado mueve plata entre dos cuentas: no es ingreso ni gasto. */
+export type TipoMovimiento = 'ingreso' | 'retiro' | 'traslado';
 
 export interface Movimiento {
   id: string;
@@ -20,7 +21,13 @@ export interface Movimiento {
   creado?: string | null;
   /** La cuenta de donde salió o a donde llegó; null = sin cuenta. */
   cuenta?: string | null;
+  /** En un traslado, la cuenta a donde llega. */
+  cuentaDestino?: string | null;
 }
+
+/** Lo que suma (+1), resta (−1) o no cambia (0) el saldo total. */
+export const signoMovimiento = (m: Movimiento): number =>
+  m.tipo === 'ingreso' ? 1 : m.tipo === 'retiro' ? -1 : 0;
 
 export type TipoCuenta =
   | 'efectivo'
@@ -106,6 +113,20 @@ export function saldosPorCuenta(
     ]),
   );
   for (const m of movimientos) {
+    if (m.tipo === 'traslado') {
+      // Sale de una cuenta y llega a la otra.
+      const de = m.cuenta ? r.get(m.cuenta) : undefined;
+      const a = m.cuentaDestino ? r.get(m.cuentaDestino) : undefined;
+      if (de) {
+        de.saldo -= m.monto;
+        de.movimientos++;
+      }
+      if (a) {
+        a.saldo += m.monto;
+        a.movimientos++;
+      }
+      continue;
+    }
     const s = m.cuenta ? r.get(m.cuenta) : undefined;
     if (!s) continue;
     s.movimientos++;
@@ -225,14 +246,14 @@ export function resumenMes(
     const fecha = aFecha(ms);
     if (fecha === desde) resumen.saldoInicial = saldo;
     const delDia = porDia.get(fecha) ?? [];
-    for (const m of delDia) saldo += m.tipo === 'ingreso' ? m.monto : -m.monto;
+    for (const m of delDia) saldo += signoMovimiento(m) * m.monto;
     // Si el saldo queda en rojo, ese día no renta.
     const rendimiento = saldo > 0 ? saldo * r : 0;
     saldo += rendimiento;
     if (fecha >= desde) {
       for (const m of delDia) {
         if (m.tipo === 'ingreso') resumen.ingresos += m.monto;
-        else resumen.retiros += m.monto;
+        else if (m.tipo === 'retiro') resumen.retiros += m.monto;
       }
       resumen.rendimientos += rendimiento;
       resumen.dias.push({
@@ -311,7 +332,7 @@ export const CONCEPTOS_SUGERIDOS = {
     'Restaurante',
     'Ahorro programado',
   ],
-} satisfies Record<TipoMovimiento, string[]>;
+} satisfies Record<'ingreso' | 'retiro', string[]>;
 
 export const TIPOS_DOCUMENTO = [
   { id: 'CC', texto: 'Cédula de ciudadanía' },
@@ -407,7 +428,7 @@ export function totalesPorMes(
     const t = porClave.get(m.fecha.slice(0, 7));
     if (!t) continue;
     if (m.tipo === 'ingreso') t.ingresos += m.monto;
-    else t.gastos += m.monto;
+    else if (m.tipo === 'retiro') t.gastos += m.monto;
   }
   return lista;
 }

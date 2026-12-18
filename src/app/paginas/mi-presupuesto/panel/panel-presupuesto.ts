@@ -89,6 +89,36 @@ export class PanelPresupuesto implements OnInit {
   protected readonly cuentas = signal<Cuenta[]>([]);
   /** La cuenta elegida en el formulario (SIN = sin cuenta). */
   protected readonly cuentaElegida = signal(SIN);
+  /** En un traslado, la cuenta a donde llega. */
+  protected readonly cuentaDestino = signal(SIN);
+  protected readonly opcionesCuentaTraslado = computed<OpcionSelector[]>(() =>
+    this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
+  );
+  protected readonly trasladoValido = computed(
+    () =>
+      this.cuentaElegida() !== SIN &&
+      this.cuentaDestino() !== SIN &&
+      this.cuentaElegida() !== this.cuentaDestino(),
+  );
+
+  /** Las tarjetas de arriba: cada cuenta con su saldo. */
+  protected readonly tarjetasCuenta = computed(() => {
+    const saldos = saldosPorCuenta(this.cuentas(), this.movimientos());
+    return this.cuentas().map((c) => ({
+      id: c.id,
+      nombre: c.nombre,
+      sub: c.tipo === 'efectivo' ? 'Efectivo' : c.banco || 'Cuenta',
+      saldo: saldos.get(c.id)?.saldo ?? 0,
+    }));
+  });
+  protected readonly totalCuentas = computed(() =>
+    this.tarjetasCuenta().reduce((t, c) => t + c.saldo, 0),
+  );
+  protected readonly sinCuenta = computed(
+    () =>
+      this.movimientos().filter((m) => !m.cuenta && m.tipo !== 'traslado')
+        .length,
+  );
   /** Ver solo los movimientos de una cuenta: '' = todas, SIN o su id. */
   protected readonly filtroCuenta = signal('');
 
@@ -106,14 +136,32 @@ export class PanelPresupuesto implements OnInit {
     () => new Map(this.cuentas().map((c) => [c.id, nombreCuenta(c)])),
   );
 
-  /** La cuenta filtrada con su saldo (si el filtro es una cuenta). */
-  protected readonly cuentaFiltrada = computed(() => {
-    const id = this.filtroCuenta();
-    const c = this.cuentas().find((x) => x.id === id);
-    if (!c) return null;
-    const s = saldosPorCuenta([c], this.movimientos()).get(c.id)!;
-    return { nombre: nombreCuenta(c), saldo: s.saldo };
-  });
+  /** Tocar la tarjeta que ya está elegida vuelve a "Todas". */
+  protected elegirFiltro(id: string): void {
+    this.filtroCuenta.update((f) => (f === id ? '' : id));
+  }
+
+  /**
+   * El signo del valor en la lista: + ingreso, − gasto. Un traslado no
+   * lleva signo, salvo cuando se ve una cuenta: − si sale de ella y + si
+   * llega a ella.
+   */
+  protected signo(m: Movimiento): string {
+    if (m.tipo === 'ingreso') return '+';
+    if (m.tipo === 'retiro') return '−';
+    const f = this.filtroCuenta();
+    if (f && f === m.cuentaDestino) return '+';
+    if (f && f === m.cuenta) return '−';
+    return '';
+  }
+
+  /** "Nómina · Bancolombia", "Sin cuenta" o "Nómina → Nequi". */
+  protected textoCuenta(m: Movimiento): string {
+    const n = (id?: string | null) =>
+      (id && this.nombres().get(id)) || 'Cuenta borrada';
+    if (m.tipo === 'traslado') return `${n(m.cuenta)} → ${n(m.cuentaDestino)}`;
+    return (m.cuenta && this.nombres().get(m.cuenta)) || 'Sin cuenta';
+  }
 
   /** El movimiento que se está editando en el formulario, si hay uno. */
   protected readonly editando = signal<Movimiento | null>(null);
@@ -145,7 +193,9 @@ export class PanelPresupuesto implements OnInit {
       ? this.resumen().dias.map((d) => ({
           ...d,
           movimientos: d.movimientos.filter((m) =>
-            f === SIN ? !m.cuenta : m.cuenta === f,
+            f === SIN
+              ? !m.cuenta && m.tipo !== 'traslado'
+              : m.cuenta === f || m.cuentaDestino === f,
           ),
         }))
       : this.resumen().dias;
@@ -167,14 +217,21 @@ export class PanelPresupuesto implements OnInit {
   protected readonly conceptoElegido = signal('');
   protected readonly conceptoOtro = signal('');
   protected readonly OTRO = OTRO;
-  protected readonly opcionesConcepto = computed<OpcionSelector[]>(() => [
-    ...CONCEPTOS_SUGERIDOS[this.tipo()].map((c) => ({ valor: c, texto: c })),
-    { valor: OTRO, texto: 'Otro (escríbelo)' },
-  ]);
+  protected readonly opcionesConcepto = computed<OpcionSelector[]>(() => {
+    const t = this.tipo();
+    if (t === 'traslado') return [];
+    return [
+      ...CONCEPTOS_SUGERIDOS[t].map((c) => ({ valor: c, texto: c })),
+      { valor: OTRO, texto: 'Otro (escríbelo)' },
+    ];
+  });
+  /** En un traslado el concepto es la nota (o "Traslado" si no hay). */
   protected readonly concepto = computed(() =>
-    this.conceptoElegido() === OTRO
-      ? this.conceptoOtro()
-      : this.conceptoElegido(),
+    this.tipo() === 'traslado'
+      ? this.conceptoOtro().trim() || 'Traslado'
+      : this.conceptoElegido() === OTRO
+        ? this.conceptoOtro()
+        : this.conceptoElegido(),
   );
   protected readonly monto = signal('');
   protected readonly intento = signal(false);
@@ -184,11 +241,15 @@ export class PanelPresupuesto implements OnInit {
     () => /^\d{4}-\d{2}-\d{2}$/.test(this.fecha()) && this.fecha() <= this.hoy,
   );
 
-  /** Cambia entre ingreso y retiro; la lista de conceptos es otra. */
+  /** Cambia entre ingreso, retiro y traslado; los conceptos son otros. */
   protected cambiarTipo(t: TipoMovimiento): void {
     if (t === this.tipo()) return;
+    const antes = this.tipo();
     this.tipo.set(t);
-    if (this.conceptoElegido() !== OTRO) this.conceptoElegido.set('');
+    if (t === 'traslado' || antes === 'traslado') {
+      this.conceptoElegido.set('');
+      this.conceptoOtro.set('');
+    } else if (this.conceptoElegido() !== OTRO) this.conceptoElegido.set('');
   }
 
   protected nombreDia(fecha: string): string {
@@ -233,6 +294,8 @@ export class PanelPresupuesto implements OnInit {
     if (!this.montoValido() || !this.conceptoValido() || !this.fechaValida()) {
       return;
     }
+    const traslado = this.tipo() === 'traslado';
+    if (traslado && !this.trasladoValido()) return;
     if (this.guardando()) return;
     this.guardando.set(true);
     const datos = {
@@ -241,6 +304,7 @@ export class PanelPresupuesto implements OnInit {
       concepto: this.concepto().trim().slice(0, 80),
       monto: leerMonto(this.monto()),
       cuenta: this.cuentaElegida() === SIN ? null : this.cuentaElegida(),
+      cuentaDestino: traslado ? this.cuentaDestino() : null,
     };
     const editado = this.editando();
     try {
@@ -277,7 +341,13 @@ export class PanelPresupuesto implements OnInit {
     this.editando.set(m);
     this.tipo.set(m.tipo);
     this.monto.set(MONTO_CAMPO.format(m.monto));
-    if (CONCEPTOS_SUGERIDOS[m.tipo].includes(m.concepto)) {
+    const existe = (id?: string | null) =>
+      id && this.cuentas().some((c) => c.id === id) ? id : SIN;
+    this.cuentaDestino.set(existe(m.cuentaDestino));
+    if (m.tipo === 'traslado') {
+      this.conceptoElegido.set('');
+      this.conceptoOtro.set(m.concepto === 'Traslado' ? '' : m.concepto);
+    } else if (CONCEPTOS_SUGERIDOS[m.tipo].includes(m.concepto)) {
       this.conceptoElegido.set(m.concepto);
       this.conceptoOtro.set('');
     } else {
@@ -285,11 +355,7 @@ export class PanelPresupuesto implements OnInit {
       this.conceptoOtro.set(m.concepto);
     }
     this.fecha.set(m.fecha);
-    this.cuentaElegida.set(
-      m.cuenta && this.cuentas().some((c) => c.id === m.cuenta)
-        ? m.cuenta
-        : SIN,
-    );
+    this.cuentaElegida.set(existe(m.cuenta));
     this.intento.set(false);
     this.errorGuardar.set(null);
     this.abrirHoja();
@@ -309,6 +375,8 @@ export class PanelPresupuesto implements OnInit {
       this.editando.set(null);
       this.fecha.set(this.hoy);
       this.cuentaElegida.set(SIN);
+      this.cuentaDestino.set(SIN);
+      if (this.tipo() === 'traslado') this.tipo.set('retiro');
     }
     this.conceptoElegido.set('');
     this.conceptoOtro.set('');
@@ -336,7 +404,7 @@ export class PanelPresupuesto implements OnInit {
   protected async borrar(m: Movimiento): Promise<void> {
     const si = await this.dialogo.confirmar({
       titulo: `¿Borrar "${m.concepto}"?`,
-      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto'} de ${formatoPesosExactos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
+      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : m.tipo === 'traslado' ? 'Traslado' : 'Gasto'} de ${formatoPesosExactos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
       aceptar: 'Borrar',
       peligro: true,
     });

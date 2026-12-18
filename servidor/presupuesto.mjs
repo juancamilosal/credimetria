@@ -202,20 +202,50 @@ export function validarRegistro(c) {
   };
 }
 
+export const TIPOS_MOVIMIENTO = ["ingreso", "retiro", "traslado"];
+
+/** Id de cuenta: null si no viene, undefined si es inválido. */
+const idCuenta = (x) =>
+  x == null || x === ""
+    ? null
+    : /^[\w-]{1,40}$/.test(String(x))
+      ? String(x)
+      : undefined;
+
+/** Lo que la pantalla recibe de un movimiento. */
+export const movimientoPublico = (m) => ({
+  id: m.id,
+  fecha: m.fecha,
+  tipo: m.tipo,
+  concepto: m.concepto,
+  monto: Number(m.monto),
+  cuenta: m.cuenta ?? null,
+  cuentaDestino: m.cuenta_destino ?? null,
+  creado: m.creado ?? null,
+});
+
 export function validarMovimiento(c, hoy) {
   const m = {
     fecha: c?.fecha,
     tipo: c?.tipo,
     concepto: texto(c?.concepto, 80),
     monto: Number(c?.monto),
-    // La cuenta de donde salió o a donde llegó (opcional).
-    cuenta: c?.cuenta == null || c.cuenta === "" ? null : c.cuenta,
+    // La cuenta de donde salió o a donde llegó (opcional). En un traslado
+    // es la cuenta de donde sale y `cuenta_destino` a donde llega.
+    cuenta: idCuenta(c?.cuenta),
+    cuenta_destino: c?.tipo === "traslado" ? idCuenta(c?.cuentaDestino) : null,
   };
-  if (m.cuenta !== null && !/^[\w-]{1,40}$/.test(String(m.cuenta)))
+  if (m.cuenta === undefined || m.cuenta_destino === undefined)
     return { error: "cuenta" };
   if (!esFecha(m.fecha) || m.fecha > hoy || m.fecha < "1990-01-01")
     return { error: "fecha" };
-  if (!["ingreso", "retiro"].includes(m.tipo)) return { error: "tipo" };
+  if (!TIPOS_MOVIMIENTO.includes(m.tipo)) return { error: "tipo" };
+  if (m.tipo === "traslado") {
+    // Un traslado no es ingreso ni gasto: mueve plata entre dos cuentas.
+    if (!m.cuenta || !m.cuenta_destino || m.cuenta === m.cuenta_destino)
+      return { error: "cuentas" };
+    m.concepto ||= "Traslado";
+  }
   if (!m.concepto) return { error: "concepto" };
   if (!(m.monto > 0) || m.monto > 1e13) return { error: "monto" };
   m.monto = Math.round(m.monto * 100) / 100;
@@ -513,7 +543,8 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
   const CAMPOS_BOL =
     "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
-  const CAMPOS_MOV = "id,fecha,tipo,concepto,monto,cuenta,date_created";
+  const CAMPOS_MOV =
+    "id,fecha,tipo,concepto,monto,cuenta,cuenta_destino,date_created";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
   return {
@@ -1364,7 +1395,9 @@ export function rutasPresupuesto(
     conSesion,
     envolver(async (req, res) => {
       res.json({
-        cuentas: (await almacen.cuentas(req.usuario.id)).map(cuentaDineroPublica),
+        cuentas: (await almacen.cuentas(req.usuario.id)).map(
+          cuentaDineroPublica,
+        ),
       });
     }),
   );
@@ -1418,7 +1451,11 @@ export function rutasPresupuesto(
     "/movimientos",
     conSesion,
     envolver(async (req, res) => {
-      res.json({ movimientos: await almacen.movimientos(req.usuario.id) });
+      res.json({
+        movimientos: (await almacen.movimientos(req.usuario.id)).map(
+          movimientoPublico,
+        ),
+      });
     }),
   );
 
@@ -1429,7 +1466,10 @@ export function rutasPresupuesto(
       const { hoy } = ahoraColombia(ahora());
       const v = validarMovimiento(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
-      if (!(await cuentaValida(req.usuario.id, v.movimiento.cuenta)))
+      if (
+        !(await cuentaValida(req.usuario.id, v.movimiento.cuenta)) ||
+        !(await cuentaValida(req.usuario.id, v.movimiento.cuenta_destino))
+      )
         return res.status(400).json({ error: "cuenta" });
       if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
         return res.status(400).json({ error: "maximo" });
@@ -1437,7 +1477,7 @@ export function rutasPresupuesto(
         ...v.movimiento,
         usuario: req.usuario.id,
       });
-      res.status(201).json({ movimiento: m });
+      res.status(201).json({ movimiento: movimientoPublico(m) });
     }),
   );
 
@@ -1450,12 +1490,14 @@ export function rutasPresupuesto(
       const { hoy } = ahoraColombia(ahora());
       const v = validarMovimiento(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
-      if (!(await cuentaValida(req.usuario.id, v.movimiento.cuenta)))
+      if (
+        !(await cuentaValida(req.usuario.id, v.movimiento.cuenta)) ||
+        !(await cuentaValida(req.usuario.id, v.movimiento.cuenta_destino))
+      )
         return res.status(400).json({ error: "cuenta" });
       res.json({
-        movimiento: await almacen.cambiarMovimiento(
-          req.params.id,
-          v.movimiento,
+        movimiento: movimientoPublico(
+          await almacen.cambiarMovimiento(req.params.id, v.movimiento),
         ),
       });
     }),

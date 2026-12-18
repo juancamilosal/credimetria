@@ -259,6 +259,7 @@ export class PresupuestoService {
     concepto: string;
     monto: number;
     cuenta?: string | null;
+    cuentaDestino?: string | null;
   }): Promise<Movimiento> {
     const r = await this.post<{ movimiento: Movimiento }>('/movimientos', m);
     return r.movimiento;
@@ -272,6 +273,7 @@ export class PresupuestoService {
       concepto: string;
       monto: number;
       cuenta?: string | null;
+      cuentaDestino?: string | null;
     },
   ): Promise<Movimiento> {
     const r = await firstValueFrom(

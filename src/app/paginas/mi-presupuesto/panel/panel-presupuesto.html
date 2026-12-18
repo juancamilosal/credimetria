@@ -16,6 +16,65 @@
 
     <h2 class="titulo-movs">Tus movimientos</h2>
 
+    <!-- Saldo de cada cuenta: al tocar una se ven solo sus movimientos -->
+    @if (cuentas().length) {
+      <div
+        class="cuentas-tarjetas"
+        role="group"
+        aria-label="Ver los movimientos de una cuenta"
+      >
+        <button
+          type="button"
+          class="tc"
+          [class.activa]="!filtroCuenta()"
+          [attr.aria-pressed]="!filtroCuenta()"
+          (click)="filtroCuenta.set('')"
+        >
+          <span class="tc-nombre">Todas</span>
+          <span class="tc-sub"
+            >{{ cuentas().length }} cuenta{{
+              cuentas().length === 1 ? "" : "s"
+            }}</span
+          >
+          <span class="cifra tc-saldo" [class.negativo]="totalCuentas() < 0">{{
+            totalCuentas() | pesosExactos
+          }}</span>
+        </button>
+        @for (t of tarjetasCuenta(); track t.id) {
+          <button
+            type="button"
+            class="tc"
+            [class.activa]="filtroCuenta() === t.id"
+            [attr.aria-pressed]="filtroCuenta() === t.id"
+            (click)="elegirFiltro(t.id)"
+          >
+            <span class="tc-nombre">{{ t.nombre }}</span>
+            <span class="tc-sub">{{ t.sub }}</span>
+            <span class="cifra tc-saldo" [class.negativo]="t.saldo < 0">{{
+              t.saldo | pesosExactos
+            }}</span>
+          </button>
+        }
+        @if (sinCuenta()) {
+          <button
+            type="button"
+            class="tc sin"
+            [class.activa]="filtroCuenta() === SIN"
+            [attr.aria-pressed]="filtroCuenta() === SIN"
+            (click)="elegirFiltro(SIN)"
+          >
+            <span class="tc-nombre">Sin cuenta</span>
+            <span class="tc-sub">Por asignar</span>
+            <span class="tc-saldo tc-cuenta"
+              >{{ sinCuenta() }} movimiento{{
+                sinCuenta() === 1 ? "" : "s"
+              }}</span
+            >
+          </button>
+        }
+      </div>
+    }
+
     <!-- Mes y año -->
     <nav class="periodo" aria-label="Elegir mes">
       <button
@@ -138,6 +197,18 @@
           >
             − Retiro o gasto
           </button>
+          @if (cuentas().length >= 2 || tipo() === "traslado") {
+            <button
+              type="button"
+              role="radio"
+              class="tipo"
+              [class.activo]="tipo() === 'traslado'"
+              [attr.aria-checked]="tipo() === 'traslado'"
+              (click)="cambiarTipo('traslado')"
+            >
+              ⇄ Traslado
+            </button>
+          }
         </div>
 
         <div class="campo">
@@ -157,56 +228,103 @@
           }
         </div>
 
-        <div class="campo">
-          <label for="ppConcepto">Concepto</label>
-          <app-selector
-            idCampo="ppConcepto"
-            [opciones]="opcionesConcepto()"
-            [(valor)]="conceptoElegido"
-            marcador="Elige un concepto"
-            [invalido]="intento() && !conceptoElegido()"
-          />
-          @if (conceptoElegido() === OTRO) {
+        @if (tipo() === "traslado") {
+          <div class="campo">
+            <label for="ppCuenta">Desde</label>
+            <app-selector
+              idCampo="ppCuenta"
+              [opciones]="opcionesCuentaTraslado()"
+              [(valor)]="cuentaElegida"
+              marcador="Elige la cuenta"
+              [invalido]="intento() && !trasladoValido()"
+            />
+          </div>
+          <div class="campo">
+            <label for="ppCuentaDestino">Hacia</label>
+            <app-selector
+              idCampo="ppCuentaDestino"
+              [opciones]="opcionesCuentaTraslado()"
+              [(valor)]="cuentaDestino"
+              marcador="Elige la cuenta"
+              [invalido]="intento() && !trasladoValido()"
+            />
+            @if (intento() && !trasladoValido()) {
+              <span class="error">Elige dos cuentas distintas.</span>
+            }
+          </div>
+          <div class="campo">
+            <label for="ppNota"
+              >Nota <span class="opcional">(opcional)</span></label
+            >
             <input
-              id="ppConceptoOtro"
-              name="conceptoOtro"
+              id="ppNota"
+              name="nota"
               maxlength="80"
-              aria-label="Escribe el concepto"
-              [placeholder]="
-                tipo() === 'ingreso'
-                  ? 'Ej.: Bono de fin de año'
-                  : 'Ej.: Gimnasio'
-              "
+              placeholder="Ej.: Para el arriendo"
               [ngModel]="conceptoOtro()"
               (ngModelChange)="conceptoOtro.set($event)"
-              [attr.aria-invalid]="intento() && !conceptoValido()"
             />
-          }
-          @if (intento() && !conceptoValido()) {
-            <span class="error">{{
-              conceptoElegido() === OTRO
-                ? "Escribe el concepto."
-                : "Elige el concepto."
-            }}</span>
-          }
-        </div>
-
-        <div class="campo">
-          <label for="ppCuenta">{{
-            tipo() === "ingreso" ? "¿A dónde llegó?" : "¿De dónde salió?"
-          }}</label>
-          <app-selector
-            idCampo="ppCuenta"
-            [opciones]="opcionesCuenta()"
-            [(valor)]="cuentaElegida"
-            marcador="Sin cuenta"
-          />
-          @if (!cuentas().length) {
-            <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
-              >+ Crea tus cuentas (Efectivo, ahorros, Nequi…)</a
+            <span class="nota"
+              >Un traslado no es ingreso ni gasto: solo pasa la plata de una
+              cuenta a otra.</span
             >
-          }
-        </div>
+          </div>
+        } @else {
+          <div class="campo">
+            <label for="ppConcepto">Concepto</label>
+            <app-selector
+              idCampo="ppConcepto"
+              [opciones]="opcionesConcepto()"
+              [(valor)]="conceptoElegido"
+              marcador="Elige un concepto"
+              [invalido]="intento() && !conceptoElegido()"
+            />
+            @if (conceptoElegido() === OTRO) {
+              <input
+                id="ppConceptoOtro"
+                name="conceptoOtro"
+                maxlength="80"
+                aria-label="Escribe el concepto"
+                [placeholder]="
+                  tipo() === 'ingreso'
+                    ? 'Ej.: Bono de fin de año'
+                    : 'Ej.: Gimnasio'
+                "
+                [ngModel]="conceptoOtro()"
+                (ngModelChange)="conceptoOtro.set($event)"
+                [attr.aria-invalid]="intento() && !conceptoValido()"
+              />
+            }
+            @if (intento() && !conceptoValido()) {
+              <span class="error">{{
+                conceptoElegido() === OTRO
+                  ? "Escribe el concepto."
+                  : "Elige el concepto."
+              }}</span>
+            }
+          </div>
+
+          <div class="campo">
+            <label for="ppCuenta">{{
+              tipo() === "ingreso" ? "¿A dónde llegó?" : "¿De dónde salió?"
+            }}</label>
+            <app-selector
+              idCampo="ppCuenta"
+              [opciones]="opcionesCuenta()"
+              [(valor)]="cuentaElegida"
+              marcador="Sin cuenta"
+            />
+            @if (!cuentas().length) {
+              <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
+                >+ Crea tus cuentas (Efectivo, ahorros, Nequi…)</a
+              >
+            } @else if (cuentas().length === 1) {
+              <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
+                >Con dos cuentas puedes hacer traslados entre ellas.</a
+              >
+            }
+          </div>
+        }
 
         <div class="campo">
           <label for="ppFecha">Fecha</label>
@@ -264,27 +382,7 @@
             Ver también los días sin movimientos
           </label>
         </div>
-        @if (cuentas().length) {
-          <div class="filtro">
-            <label for="ppFiltroCuenta" class="visualmente-oculto"
-              >Ver los movimientos de</label
-            >
-            <app-selector
-              idCampo="ppFiltroCuenta"
-              [opciones]="opcionesFiltro()"
-              [(valor)]="filtroCuenta"
-              marcador="Todas las cuentas"
-            />
-            @if (cuentaFiltrada(); as cf) {
-              <p class="filtro-saldo">
-                <span class="muted">Saldo de {{ cf.nombre }}</span>
-                <span class="cifra" [class.negativo]="cf.saldo < 0">{{
-                  cf.saldo | pesosExactos
-                }}</span>
-              </p>
-            }
-          </div>
-        }
+
         @if (dias().length) {
           <p class="nota pista">Toca un movimiento para editarlo.</p>
         }
@@ -301,9 +399,16 @@
                     <span
                       class="mov-icono"
                       [class.ingreso]="m.tipo === 'ingreso'"
+                      [class.traslado]="m.tipo === 'traslado'"
                       aria-hidden="true"
                     >
-                      {{ m.tipo === "ingreso" ? "+" : "−" }}
+                      {{
+                        m.tipo === "ingreso"
+                          ? "+"
+                          : m.tipo === "traslado"
+                            ? "⇄"
+                            : "−"
+                      }}
                     </span>
                     <button
                       class="mov-texto"
@@ -312,7 +417,11 @@
                         'Editar ' +
                         m.concepto +
                         ', ' +
-                        (m.tipo === 'ingreso' ? 'ingreso de ' : 'gasto de ') +
+                        (m.tipo === 'ingreso'
+                          ? 'ingreso de '
+                          : m.tipo === 'traslado'
+                            ? 'traslado de '
+                            : 'gasto de ') +
                         (m.monto | pesosExactos)
                       "
                       title="Editar"
@@ -320,18 +429,15 @@
                     >
                       <span class="mov-info">
                         <span class="mov-concepto">{{ m.concepto }}</span>
-                        @if (cuentas().length) {
-                          <span class="mov-cuenta">{{
-                            (m.cuenta && nombres().get(m.cuenta)) ||
-                              "Sin cuenta"
-                          }}</span>
+                        @if (cuentas().length || m.tipo === "traslado") {
+                          <span class="mov-cuenta">{{ textoCuenta(m) }}</span>
                         }
                       </span>
                       <span
                         class="mov-monto cifra"
-                        [class.ingreso]="m.tipo === 'ingreso'"
-                        >{{ m.tipo === "ingreso" ? "+" : "−"
-                        }}{{ m.monto | pesosExactos }}</span
+                        [class.ingreso]="signo(m) === '+'"
+                        [class.traslado]="signo(m) === ''"
+                        >{{ signo(m) }}{{ m.monto | pesosExactos }}</span
                       >
                     </button>
                     <button

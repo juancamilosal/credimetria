@@ -92,7 +92,10 @@ function almacenMemoria() {
     cambiarCuenta: async (i, d) => Object.assign(C.get(i), d),
     borrarCuenta: async (i) => {
       C.delete(i);
-      for (const m of M.values()) if (m.cuenta === i) m.cuenta = null;
+      for (const m of M.values()) {
+        if (m.cuenta === i) m.cuenta = null;
+        if (m.cuenta_destino === i) m.cuenta_destino = null;
+      }
     },
     bolsillos: async (u) => de(B, u),
     bolsilloDe: async (u, i) => (B.get(i)?.usuario === u ? B.get(i) : null),
@@ -599,6 +602,50 @@ test("cuentas: se crean, se eligen en los movimientos y son de cada quien", asyn
       "cuenta",
     );
 
+    // Traslado entre dos cuentas: necesita origen y destino distintos.
+    const otra = (
+      await s.pedir("POST", "/cuentas", { nombre: "Nequi", tipo: "billetera" })
+    ).datos.cuenta;
+    const t = await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-02",
+      tipo: "traslado",
+      concepto: "",
+      monto: 20000,
+      cuenta: cuenta.id,
+      cuentaDestino: otra.id,
+    });
+    assert.equal(t.status, 201);
+    assert.equal(t.datos.movimiento.tipo, "traslado");
+    assert.equal(t.datos.movimiento.concepto, "Traslado");
+    assert.equal(t.datos.movimiento.cuentaDestino, otra.id);
+    for (const malo of [
+      { cuenta: cuenta.id, cuentaDestino: cuenta.id },
+      { cuenta: cuenta.id },
+      { cuentaDestino: otra.id },
+    ])
+      assert.equal(
+        (
+          await s.pedir("POST", "/movimientos", {
+            fecha: "2026-12-02",
+            tipo: "traslado",
+            concepto: "x",
+            monto: 1,
+            ...malo,
+          })
+        ).datos.error,
+        "cuentas",
+      );
+    // Un ingreso no guarda cuenta de destino.
+    const ing = await s.pedir("POST", "/movimientos", {
+      fecha: "2026-12-02",
+      tipo: "ingreso",
+      concepto: "x",
+      monto: 1,
+      cuenta: cuenta.id,
+      cuentaDestino: otra.id,
+    });
+    assert.equal(ing.datos.movimiento.cuentaDestino, null);
+
     const cambiada = await s.pedir("PATCH", `/cuentas/${cuenta.id}`, {
       nombre: "Nómina principal",
       tipo: "ahorros",
@@ -656,6 +703,11 @@ test("cuentas: se crean, se eligen en los movimientos y son de cada quien", asyn
     );
     const movs = (await s.pedir("GET", "/movimientos")).datos.movimientos;
     assert.ok(movs.every((x) => x.cuenta === null));
+    // El traslado conserva su destino (la otra cuenta sigue).
+    assert.equal(
+      movs.find((x) => x.tipo === "traslado").cuentaDestino,
+      otra.id,
+    );
   } finally {
     await s.cerrar();
   }

@@ -24,6 +24,36 @@ const mov = (
 ): Movimiento => ({ id: fecha + monto, fecha, tipo, concepto, monto });
 
 describe('presupuesto', () => {
+  it('un traslado no cambia el saldo del mes ni cuenta como ingreso o gasto', () => {
+    const r = resumenMes(
+      [
+        {
+          id: '1',
+          fecha: '2026-12-01',
+          tipo: 'ingreso',
+          concepto: 'x',
+          monto: 1000,
+        },
+        {
+          id: '2',
+          fecha: '2026-12-02',
+          tipo: 'traslado',
+          concepto: 'Traslado',
+          monto: 400,
+          cuenta: 'a',
+          cuentaDestino: 'b',
+        },
+      ],
+      0,
+      2026,
+      12,
+      '2026-12-03',
+    );
+    expect(r.ingresos).toBe(1000);
+    expect(r.retiros).toBe(0);
+    expect(r.saldoFinal).toBe(1000);
+  });
+
   it('saldo de cada cuenta: inicial + ingresos − salidas', () => {
     const cuentas = [
       {
@@ -61,14 +91,20 @@ describe('presupuesto', () => {
       m('retiro', 50, 'c2'),
       m('ingreso', 999, null),
       m('ingreso', 1, 'borrada'),
+      {
+        ...m('retiro', 300, 'c1'),
+        tipo: 'traslado',
+        cuentaDestino: 'c2',
+      },
     ]);
+    // El traslado de 300 sale de c1 y llega a c2, sin contar como gasto.
     expect(s.get('c1')).toEqual({
-      saldo: 1300.25,
+      saldo: 1000.25,
       entro: 500,
       salio: 200.25,
-      movimientos: 2,
+      movimientos: 3,
     });
-    expect(s.get('c2')!.saldo).toBe(-50);
+    expect(s.get('c2')!.saldo).toBe(250);
     expect(nombreCuenta(cuentas[0])).toBe('Nómina · Bancolombia');
     expect(nombreCuenta(cuentas[1])).toBe('Efectivo');
     // Si el nombre ya dice el banco, no se repite.

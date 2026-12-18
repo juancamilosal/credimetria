@@ -645,6 +645,19 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   `PATCH/DELETE /api/presupuesto/cuentas/:id`; colección
   `cuentas_presupuesto` y campo `movimientos_presupuesto.cuenta` (SET NULL),
   creados por `servidor/scripts/crear-presupuesto.mjs`.
+- **Tarjetas de cuentas en Movimientos:** arriba de Movimientos hay una
+  tarjeta por cuenta con su saldo, más "Todas" (total de las cuentas) y "Sin
+  cuenta" (cuántos movimientos faltan por asignar). Tocar una tarjeta filtra
+  los movimientos de esa cuenta; tocarla otra vez vuelve a "Todas". En
+  celular las tarjetas se deslizan de lado.
+- **Traslados entre cuentas:** con dos cuentas o más aparece "⇄ Traslado"
+  (Desde, Hacia y una nota opcional; por defecto el concepto es "Traslado").
+  Se guarda como movimiento `tipo: 'traslado'` con `cuenta` (de dónde sale) y
+  `cuenta_destino` (a dónde llega, SET NULL). No es ingreso ni gasto: no
+  cambia el saldo total, el resumen ni el presupuesto, solo resta en una
+  cuenta y suma en la otra. En la lista se ve con ⇄ y "Origen → Destino";
+  filtrando por cuenta se ve con − en la de origen y + en la de destino. El
+  servidor pide las dos cuentas, que sean distintas y de la persona.
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como

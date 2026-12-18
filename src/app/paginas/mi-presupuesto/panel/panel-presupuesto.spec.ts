@@ -127,6 +127,7 @@ describe('PanelPresupuesto', () => {
       concepto: 'Mercado',
       monto: 50_000,
       cuenta: null,
+      cuentaDestino: null,
     });
     pedido.flush({ movimiento: { id: 'm2', ...pedido.request.body } });
     await fixture.whenStable();
@@ -160,6 +161,7 @@ describe('PanelPresupuesto', () => {
       concepto: 'Salario',
       monto: 4_350_000.5,
       cuenta: null,
+      cuentaDestino: null,
     });
     pedido.flush({ movimiento: { id: 'm1', ...pedido.request.body } });
     await fixture.whenStable();
@@ -231,18 +233,113 @@ describe('PanelPresupuesto', () => {
     );
     expect(textos).toContain('Nómina · Bancolombia');
 
-    // Filtrar por Nómina: solo su movimiento y su saldo (100.000 − 30.000).
-    html.querySelector<HTMLButtonElement>('#ppFiltroCuenta')!.click();
-    fixture.detectChanges();
-    [...html.querySelectorAll<HTMLElement>('[role=option]')]
-      .find((o) => o.textContent!.includes('Nómina · Bancolombia'))!
-      .click();
-    fixture.detectChanges();
-    expect(html.querySelectorAll('.mov').length).toBe(1);
-    expect(html.querySelector('.filtro-saldo')!.textContent).toContain(
+    // Las tarjetas muestran el saldo de cada cuenta (Nómina 100.000 − 30.000).
+    const tarjetas = [...html.querySelectorAll<HTMLButtonElement>('.tc')];
+    expect(
+      tarjetas.map((t) => t.querySelector('.tc-nombre')!.textContent!.trim()),
+    ).toEqual(['Todas', 'Nómina', 'Efectivo', 'Sin cuenta']);
+    expect(tarjetas[1].querySelector('.tc-saldo')!.textContent).toContain(
       '$70.000',
     );
+    // Tocar Nómina: solo su movimiento, sin el saldo del día.
+    tarjetas[1].click();
+    fixture.detectChanges();
+    expect(tarjetas[1].getAttribute('aria-pressed')).toBe('true');
+    expect(html.querySelectorAll('.mov').length).toBe(1);
     expect(html.querySelector('.dia-saldo')).toBeNull();
+    // Tocarla otra vez vuelve a todas.
+    tarjetas[1].click();
+    fixture.detectChanges();
+    expect(html.querySelectorAll('.mov').length).toBe(2);
+  });
+
+  it('traslado entre cuentas: no cuenta como ingreso ni gasto', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+      {
+        id: 'c2',
+        nombre: 'Nequi',
+        tipo: 'billetera',
+        banco: 'Nequi',
+        numero: '',
+        saldoInicial: 0,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    const resumen = () =>
+      [...html.querySelectorAll('.resumen .cifra')].map((x) =>
+        x.textContent!.trim(),
+      );
+    const antes = resumen();
+    [...html.querySelectorAll<HTMLButtonElement>('.tipo')]
+      .find((b) => b.textContent!.includes('Traslado'))!
+      .click();
+    fixture.detectChanges();
+    expect(html.querySelector('#ppConcepto')).toBeNull();
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    campo.value = '40000';
+    campo.dispatchEvent(new Event('input'));
+    // Sin cuentas no se guarda.
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    fixture.detectChanges();
+    http.expectNone('/api/presupuesto/movimientos');
+    expect(html.textContent).toContain('Elige dos cuentas distintas.');
+    const elegir = (id: string, texto: string) => {
+      html.querySelector<HTMLButtonElement>(`#${id}`)!.click();
+      fixture.detectChanges();
+      [...html.querySelectorAll<HTMLElement>('[role=option]')]
+        .find((o) => o.textContent!.includes(texto))!
+        .click();
+      fixture.detectChanges();
+    };
+    elegir('ppCuenta', 'Nómina');
+    elegir('ppCuentaDestino', 'Nequi');
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    expect(pedido.request.body).toEqual({
+      fecha: hoy,
+      tipo: 'traslado',
+      concepto: 'Traslado',
+      monto: 40_000,
+      cuenta: 'c1',
+      cuentaDestino: 'c2',
+    });
+    pedido.flush({
+      movimiento: { id: 't1', ...pedido.request.body, fecha: `${mes}-01` },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // El resumen del mes no cambia; las cuentas sí.
+    expect(resumen()).toEqual(antes);
+    const saldos = [...html.querySelectorAll('.tc .tc-saldo')].map((x) =>
+      x.textContent!.trim(),
+    );
+    expect(saldos).toContain('$60.000');
+    expect(saldos).toContain('$40.000');
+    expect(html.textContent).toContain('Nómina · Bancolombia → Nequi');
+    // Viendo Nequi el traslado llega (+); viendo Nómina sale (−).
+    const tarjeta = (n: string) =>
+      [...html.querySelectorAll<HTMLButtonElement>('.tc')].find(
+        (t) => t.querySelector('.tc-nombre')!.textContent!.trim() === n,
+      )!;
+    tarjeta('Nequi').click();
+    fixture.detectChanges();
+    expect(html.querySelector('.mov-monto')!.textContent).toContain('+$40.000');
+    tarjeta('Nómina').click();
+    fixture.detectChanges();
+    expect(html.querySelector('.mov-monto')!.textContent).toContain('−$40.000');
   });
 
   it('cancelar la edición deja el formulario vacío', async () => {

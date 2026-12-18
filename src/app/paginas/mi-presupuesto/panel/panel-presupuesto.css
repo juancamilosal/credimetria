@@ -134,7 +134,8 @@ p {
 
 .tipos {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
   background: var(--cm-fondo);
   border-radius: var(--cm-r-campo);
@@ -248,6 +249,11 @@ h3 {
   color: var(--cm-error);
 }
 
+.mov-icono.traslado {
+  background: var(--cm-marca-100);
+  color: var(--cm-marca-600);
+}
+
 .mov-icono.ingreso {
   background: var(--cm-ahorro-100);
   color: var(--cm-ahorro-700);
@@ -296,34 +302,78 @@ h3 {
   font-weight: 600;
 }
 
-/* Filtro por cuenta, arriba de los días */
-.filtro {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
+/* Tarjetas de las cuentas, arriba de los movimientos */
+.cuentas-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
 }
 
-.filtro app-selector {
-  flex: 0 1 300px;
+.tc {
+  font: inherit;
+  color: var(--cm-tinta);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  padding: 12px 14px;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-tarjeta);
+  cursor: pointer;
+  container-type: inline-size;
 }
 
-.filtro-saldo {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+.tc:hover {
+  border-color: var(--cm-marca-600);
 }
 
-.filtro-saldo .cifra {
+.tc:focus-visible {
+  outline: 2px solid var(--cm-marca-600);
+  outline-offset: 2px;
+}
+
+.tc.activa {
+  border: 2px solid var(--cm-marca-600);
+  padding: 11px 13px;
+  background: var(--cm-marca-100);
+}
+
+.tc-nombre {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-sub {
+  font-size: 12px;
+  color: var(--cm-gris);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tc-saldo {
+  margin-top: 4px;
+  font-size: clamp(13px, 11cqi, 20px);
   font-weight: 800;
   white-space: nowrap;
-  color: var(--cm-marca-600);
 }
 
-.filtro-saldo .cifra.negativo {
+.tc-saldo.negativo {
   color: var(--cm-error);
+}
+
+.tc.sin .tc-saldo {
+  font-size: 15px;
+  color: var(--cm-gris);
+}
+
+.opcional {
+  font-weight: 400;
+  color: var(--cm-gris);
 }
 
 /* Retiros en rojo; los ingresos van en verde (.ingreso) */
@@ -350,6 +400,10 @@ h3 {
 
 .pista {
   margin-top: -4px;
+}
+
+.mov-monto.traslado {
+  color: var(--cm-marca-600);
 }
 
 .mov-monto.ingreso {
@@ -460,6 +514,27 @@ h3 {
   .titulo-movs {
     order: 1;
     margin-top: 0;
+  }
+
+  .cuentas-tarjetas {
+    order: 2;
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    margin-inline: -16px;
+    padding: 2px 16px 6px;
+    scrollbar-width: none;
+  }
+
+  .cuentas-tarjetas::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tc {
+    flex: 0 0 auto;
+    width: 46%;
+    max-width: 190px;
+    scroll-snap-align: start;
   }
 
   .periodo {
