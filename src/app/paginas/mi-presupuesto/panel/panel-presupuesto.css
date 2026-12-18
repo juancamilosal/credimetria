@@ -186,10 +186,21 @@ p {
   cursor: pointer;
 }
 
-.tipo.activo {
-  background: var(--cm-blanco);
+/* El tipo elegido va en azul de la marca, como el botón principal */
+.tipo:not(.activo):hover {
   color: var(--cm-tinta);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  background: var(--cm-linea);
+}
+
+.tipo.activo {
+  background: var(--cm-marca-700);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgb(11 79 140 / 35%);
+}
+
+.tipo:focus-visible {
+  outline: 2px solid var(--cm-marca-600);
+  outline-offset: 2px;
 }
 
 .dias {

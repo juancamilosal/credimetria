@@ -536,7 +536,8 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   firmada `cm_presupuesto` (HttpOnly, SameSite=Lax, 30 días);
   restablecer la contraseña cierra las demás sesiones (`sesion_version`).
   Límites por IP y por correo, y solo JSON del mismo origen.
-- **Movimientos:** ingresos y retiros con concepto y fecha, por mes y año;
+- **Movimientos:** ingresos y retiros con concepto y fecha, por mes y año
+  (en "Anotar movimiento" el tipo elegido, Ingreso o Retiro, va en azul);
   rendimiento diario compuesto sobre el saldo al cerrar el día con la tasa
   E.A. que pone la persona (`core/utilidades/presupuesto.ts`). Hasta 20.000
   movimientos por cuenta.
