@@ -397,7 +397,7 @@ export const USUARIOS: ConfigColeccion = {
   coleccion: 'usuarios_presupuesto',
   titulo: 'Usuarios de Mi presupuesto',
   texto:
-    'Las personas registradas en Mi presupuesto. Sus movimientos, bolsillos y recordatorios son privados y no se ven aquí.',
+    'Las personas registradas en Mi presupuesto. Sus movimientos, bolsillos, presupuesto mensual y recordatorios son privados y no se ven aquí.',
   nombre: 'usuario',
   llave: 'id',
   orden: '-date_created',

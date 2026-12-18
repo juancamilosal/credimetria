@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
 import { PesosPipe } from '../../../compartido/pipes/formato';
 import {
@@ -64,6 +65,7 @@ const aFila = (b: Bolsillo): Fila => ({
 })
 export class BolsillosPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
+  private readonly dialogo = inject(DialogoService);
   protected readonly hoy = hoyColombia();
 
   protected readonly filas = signal<Fila[]>([]);
@@ -211,7 +213,13 @@ export class BolsillosPresupuesto implements OnInit {
   }
 
   protected async borrar(f: Fila): Promise<void> {
-    if (!confirm(`¿Borrar el bolsillo "${f.nombre}"?`)) return;
+    const si = await this.dialogo.confirmar({
+      titulo: `¿Borrar el bolsillo "${f.nombre}"?`,
+      mensaje: 'Se quita con su saldo y su tasa. Tus movimientos no cambian.',
+      aceptar: 'Borrar',
+      peligro: true,
+    });
+    if (!si) return;
     this.error.set(null);
     try {
       clearTimeout(this.esperas.get(f.id));

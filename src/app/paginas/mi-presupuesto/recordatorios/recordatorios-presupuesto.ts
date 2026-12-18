@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
 import { PesosPipe } from '../../../compartido/pipes/formato';
 import {
@@ -67,6 +68,7 @@ interface Borrador {
 })
 export class RecordatoriosPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
+  private readonly dialogo = inject(DialogoService);
   protected readonly hoy = hoyColombia();
   protected readonly tipos = TIPOS_RECORDATORIO;
   protected readonly frecuencias = FRECUENCIAS;
@@ -250,7 +252,13 @@ export class RecordatoriosPresupuesto implements OnInit {
   }
 
   protected async borrar(r: Recordatorio): Promise<void> {
-    if (!confirm(`¿Borrar el recordatorio "${r.titulo}"?`)) return;
+    const si = await this.dialogo.confirmar({
+      titulo: `¿Borrar el recordatorio "${r.titulo}"?`,
+      mensaje: 'Ya no te llegarán correos para este pago.',
+      aceptar: 'Borrar',
+      peligro: true,
+    });
+    if (!si) return;
     try {
       await this.presupuesto.borrarRecordatorio(r.id);
       this.lista.update((l) => l.filter((x) => x.id !== r.id));

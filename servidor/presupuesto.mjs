@@ -67,6 +67,7 @@ export const FRECUENCIAS = {
 const MAX_MOVIMIENTOS = 20_000;
 const MAX_RECORDATORIOS = 100;
 const MAX_BOLSILLOS = 30;
+const MAX_PARTIDAS = 100;
 
 // ---------------------------------------------------------------- utilidades
 
@@ -265,6 +266,63 @@ export function validarBolsillo(c, hoy) {
   return { bolsillo: b };
 }
 
+/** De qué es cada ingreso fijo del mes. Los egresos usan TIPOS_RECORDATORIO. */
+export const CATEGORIAS_INGRESO = {
+  salario: "Salario",
+  ventas: "Ventas",
+  honorarios: "Honorarios",
+  arriendos: "Arriendos que recibo",
+  pension: "Pensión",
+  inversiones: "Inversiones",
+  otro: "Otro ingreso",
+};
+
+/**
+ * Una partida del presupuesto mensual: un ingreso o un egreso que se repite
+ * cada mes (salario, arriendo, cuota del carro…), con el día del mes en que
+ * llega o se paga. Un egreso con `recordar` tiene un recordatorio mensual
+ * que el servidor crea y mantiene igual a la partida.
+ */
+export function validarPartida(c) {
+  const p = {
+    tipo: c?.tipo,
+    categoria: c?.categoria,
+    concepto: texto(c?.concepto, 80),
+    monto: Number(c?.monto),
+    dia:
+      c?.dia === null || c?.dia === undefined || c?.dia === ""
+        ? null
+        : Number(c.dia),
+  };
+  const recordar = p.tipo === "egreso" && c?.recordar === true;
+  const diasAntes = Number(c?.diasAntes ?? 3);
+  if (!["ingreso", "egreso"].includes(p.tipo)) return { error: "tipo" };
+  const categorias =
+    p.tipo === "ingreso" ? CATEGORIAS_INGRESO : TIPOS_RECORDATORIO;
+  if (!(p.categoria in categorias)) return { error: "categoria" };
+  if (!p.concepto) return { error: "concepto" };
+  if (!(p.monto > 0) || p.monto > 1e13) return { error: "monto" };
+  p.monto = Math.round(p.monto * 100) / 100;
+  if (p.dia !== null && (!Number.isInteger(p.dia) || p.dia < 1 || p.dia > 31))
+    return { error: "dia" };
+  if (recordar && p.dia === null) return { error: "dia" };
+  if (!Number.isInteger(diasAntes) || diasAntes < 0 || diasAntes > 30)
+    return { error: "diasAntes" };
+  return { partida: p, recordar, diasAntes };
+}
+
+/** El próximo día `dia` del mes desde `hoy` (en meses cortos, el último). */
+export function proximoDia(dia, hoy) {
+  const [a, m, d] = hoy.split("-").map(Number);
+  const fecha = (anio, mes) => {
+    const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+    return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+  };
+  const este = fecha(a, m);
+  if (Number(este.slice(8)) >= d) return este;
+  return m === 12 ? fecha(a + 1, 1) : fecha(a, m + 1);
+}
+
 // ---------------------------------------------------------------- fechas
 
 const MS_DIA = 86_400_000;
@@ -365,6 +423,9 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const M = "movimientos_presupuesto";
   const R = "recordatorios_presupuesto";
   const B = "bolsillos_presupuesto";
+  const P = "partidas_presupuesto";
+  const CAMPOS_PAR = "id,tipo,categoria,concepto,monto,dia,recordatorio";
+  const par = (x) => ({ ...x, monto: num(x.monto), dia: num(x.dia) });
   const CAMPOS_BOL = "id,nombre,saldo,tasa_ea,saldo_fecha";
   const CAMPOS_MOV = "id,fecha,tipo,concepto,monto";
   const CAMPOS_REC =
@@ -394,7 +455,7 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       api("PATCH", `/items/${U}/${encodeURIComponent(id)}`, d),
     borrarUsuario: async (id) => {
       // Primero lo de la persona (las relaciones también borran en cascada).
-      for (const col of [M, R, B]) {
+      for (const col of [M, R, B, P]) {
         const ids = (
           await api(
             "GET",
@@ -477,6 +538,27 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
       ),
     borrarBolsillo: (id) =>
       api("DELETE", `/items/${B}/${encodeURIComponent(id)}`),
+    partidas: async (usuario) =>
+      (
+        await api(
+          "GET",
+          `/items/${P}?limit=-1&fields=${CAMPOS_PAR}&sort=date_created&filter=${filtro({ usuario: { _eq: usuario } })}`,
+        )
+      ).map(par),
+    partidaDe: (usuario, id) =>
+      uno(P, { id: { _eq: id }, usuario: { _eq: usuario } }),
+    crearPartida: async (d) =>
+      par(await api("POST", `/items/${P}?fields=${CAMPOS_PAR}`, d)),
+    cambiarPartida: async (id, d) =>
+      par(
+        await api(
+          "PATCH",
+          `/items/${P}/${encodeURIComponent(id)}?fields=${CAMPOS_PAR}`,
+          d,
+        ),
+      ),
+    borrarPartida: (id) =>
+      api("DELETE", `/items/${P}/${encodeURIComponent(id)}`),
     /** Borra las cuentas sin confirmar creadas antes de `fecha` (ISO). */
     borrarSinConfirmar: async (fecha) => {
       const ids = (
@@ -747,6 +829,19 @@ const bolsilloPublico = (b) => ({
   saldo: Number(b.saldo),
   tasaEA: Number(b.tasa_ea ?? 0),
   saldoFecha: b.saldo_fecha,
+});
+
+/** La partida como la ve el navegador, con su recordatorio si existe. */
+const partidaPublica = (p, rec) => ({
+  id: p.id,
+  tipo: p.tipo,
+  categoria: p.categoria,
+  concepto: p.concepto,
+  monto: Number(p.monto),
+  dia: p.dia == null ? null : Number(p.dia),
+  recordar: !!rec,
+  diasAntes: rec ? Number(rec.dias_antes) : 3,
+  recordatorio: rec ? rec.id : null,
 });
 
 /**
@@ -1263,6 +1358,140 @@ export function rutasPresupuesto(
       if (!(await almacen.bolsilloDe(req.usuario.id, req.params.id)))
         return res.status(404).json({ error: "No existe." });
       await almacen.borrarBolsillo(req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- presupuesto mensual (partidas)
+
+  /** El recordatorio mensual de una partida de egreso. */
+  const datosRecordatorio = (p, diasAntes, hoy) => ({
+    titulo: p.concepto,
+    tipo: p.categoria,
+    monto: p.monto,
+    frecuencia: "mensual",
+    fecha_inicio: proximoDia(p.dia, hoy),
+    dias_antes: diasAntes,
+    avisar_el_dia: true,
+    activo: true,
+    notas: "Creado desde tu presupuesto mensual.",
+  });
+
+  /**
+   * Deja el recordatorio de la partida como debe quedar: lo crea, lo cambia
+   * o lo borra. Devuelve el recordatorio (o null).
+   */
+  async function sincronizarRecordatorio(usuario, partida, v, hoy, anterior) {
+    const actual = partida.recordatorio
+      ? await almacen.recordatorioDe(usuario, partida.recordatorio)
+      : null;
+    if (!v.recordar) {
+      if (actual) await almacen.borrarRecordatorio(actual.id);
+      return null;
+    }
+    const datos = datosRecordatorio(v.partida, v.diasAntes, hoy);
+    if (!actual) {
+      if ((await almacen.recordatorios(usuario)).length >= MAX_RECORDATORIOS)
+        return null;
+      return almacen.crearRecordatorio({ ...datos, usuario });
+    }
+    const cambios = {
+      titulo: datos.titulo,
+      tipo: datos.tipo,
+      monto: datos.monto,
+      dias_antes: datos.dias_antes,
+    };
+    // Solo si cambia el día se mueve la fecha y los avisos empiezan de nuevo.
+    if (
+      anterior?.dia !== v.partida.dia ||
+      Number(actual.dias_antes) !== v.diasAntes
+    ) {
+      cambios.fecha_inicio = datos.fecha_inicio;
+      cambios.avisado_para = null;
+      cambios.avisado_dia_para = null;
+    }
+    return almacen.cambiarRecordatorio(actual.id, cambios);
+  }
+
+  r.get(
+    "/partidas",
+    conSesion,
+    envolver(async (req, res) => {
+      const [lista, recs] = await Promise.all([
+        almacen.partidas(req.usuario.id),
+        almacen.recordatorios(req.usuario.id),
+      ]);
+      const porId = new Map(recs.map((x) => [x.id, x]));
+      res.json({
+        partidas: lista.map((p) =>
+          partidaPublica(p, p.recordatorio ? porId.get(p.recordatorio) : null),
+        ),
+      });
+    }),
+  );
+
+  r.post(
+    "/partidas",
+    conSesion,
+    envolver(async (req, res) => {
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarPartida(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      if ((await almacen.partidas(req.usuario.id)).length >= MAX_PARTIDAS)
+        return res.status(400).json({ error: "maximo" });
+      let p = await almacen.crearPartida({
+        ...v.partida,
+        recordatorio: null,
+        usuario: req.usuario.id,
+      });
+      const rec = await sincronizarRecordatorio(req.usuario.id, p, v, hoy);
+      if (rec) p = await almacen.cambiarPartida(p.id, { recordatorio: rec.id });
+      res.status(201).json({ partida: partidaPublica(p, rec) });
+    }),
+  );
+
+  r.patch(
+    "/partidas/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      const anterior = await almacen.partidaDe(req.usuario.id, req.params.id);
+      if (!anterior) return res.status(404).json({ error: "No existe." });
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarPartida(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const anteriorDatos = {
+        dia: anterior.dia == null ? null : Number(anterior.dia),
+      };
+      const rec = await sincronizarRecordatorio(
+        req.usuario.id,
+        anterior,
+        v,
+        hoy,
+        anteriorDatos,
+      );
+      const p = await almacen.cambiarPartida(req.params.id, {
+        ...v.partida,
+        recordatorio: rec ? rec.id : null,
+      });
+      res.json({ partida: partidaPublica(p, rec) });
+    }),
+  );
+
+  r.delete(
+    "/partidas/:id",
+    conSesion,
+    envolver(async (req, res) => {
+      const p = await almacen.partidaDe(req.usuario.id, req.params.id);
+      if (!p) return res.status(404).json({ error: "No existe." });
+      // El recordatorio que se creó desde la partida se va con ella.
+      if (p.recordatorio) {
+        const rec = await almacen.recordatorioDe(
+          req.usuario.id,
+          p.recordatorio,
+        );
+        if (rec) await almacen.borrarRecordatorio(rec.id);
+      }
+      await almacen.borrarPartida(req.params.id);
       res.json({ ok: true });
     }),
   );

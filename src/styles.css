@@ -27,6 +27,10 @@
   --cm-blanco: #ffffff;
   --cm-error: #b42318;
   --cm-error-100: #fdecea;
+  /* Gráficas de Mi presupuesto: ingresos (azul) y gastos (naranja); pareja
+     revisada para daltonismo, en claro y en oscuro */
+  --cm-graf-ingreso: #1565b0;
+  --cm-graf-gasto: #d0661f;
 
   --cm-enlace: var(--cm-marca-600);
   --cm-campo: var(--cm-blanco);
@@ -69,6 +73,8 @@
   --cm-blanco: #151d27;
   --cm-error: #ff8a80;
   --cm-error-100: #3a1714;
+  --cm-graf-ingreso: #4a9be8;
+  --cm-graf-gasto: #d9772f;
   --cm-campo: #0f161f;
   --cm-bloque: #0f2440;
   color-scheme: dark;

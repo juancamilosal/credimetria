@@ -206,6 +206,26 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'mi-presupuesto/resumen',
+    title: 'Resumen · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/resumen/resumen-presupuesto').then(
+        (m) => m.ResumenPresupuesto,
+      ),
+  },
+  {
+    path: 'mi-presupuesto/mensual',
+    title: 'Presupuesto mensual · Mi presupuesto · Credimetría',
+    data: { noIndexar: true },
+    canActivate: [conCuentaPresupuesto],
+    loadComponent: () =>
+      import('./paginas/mi-presupuesto/mensual/presupuesto-mensual').then(
+        (m) => m.PresupuestoMensual,
+      ),
+  },
+  {
     path: 'mi-presupuesto/recordatorios',
     title: 'Recordatorios de pago · Mi presupuesto · Credimetría',
     data: { noIndexar: true },

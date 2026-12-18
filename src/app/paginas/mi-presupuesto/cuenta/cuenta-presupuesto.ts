@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { Router, RouterLink } from '@angular/router';
 import {
   PresupuestoService,
@@ -138,6 +139,7 @@ import { NavPresupuesto } from '../nav/nav-presupuesto';
 })
 export class CuentaPresupuesto {
   protected readonly presupuesto = inject(PresupuestoService);
+  private readonly dialogo = inject(DialogoService);
   private readonly router = inject(Router);
   protected readonly clave = signal('');
   protected readonly borrando = signal(false);
@@ -149,7 +151,14 @@ export class CuentaPresupuesto {
 
   protected async borrar(): Promise<void> {
     if (this.borrando()) return;
-    if (!confirm('¿Seguro? Se borra todo y no se puede deshacer.')) return;
+    const si = await this.dialogo.confirmar({
+      titulo: '¿Borrar tu cuenta?',
+      mensaje:
+        'Se borran tu cuenta, tus movimientos, bolsillos, presupuesto y recordatorios. No se puede deshacer.',
+      aceptar: 'Borrar mi cuenta',
+      peligro: true,
+    });
+    if (!si) return;
     this.borrando.set(true);
     this.error.set(null);
     try {

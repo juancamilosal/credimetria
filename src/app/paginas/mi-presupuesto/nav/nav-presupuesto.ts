@@ -26,6 +26,18 @@ import { PresupuestoService } from '../../../core/servicios/presupuesto.service'
         >Movimientos</a
       >
       <a
+        routerLink="/mi-presupuesto/resumen"
+        routerLinkActive="activa"
+        ariaCurrentWhenActive="page"
+        >Resumen</a
+      >
+      <a
+        routerLink="/mi-presupuesto/mensual"
+        routerLinkActive="activa"
+        ariaCurrentWhenActive="page"
+        >Mensual</a
+      >
+      <a
         routerLink="/mi-presupuesto/recordatorios"
         routerLinkActive="activa"
         ariaCurrentWhenActive="page"
@@ -91,9 +103,7 @@ import { PresupuestoService } from '../../../core/servicios/presupuesto.service'
         gap: 0;
       }
       .pestanas a {
-        flex: 1;
-        text-align: center;
-        padding: 10px 6px;
+        padding: 10px 8px;
         font-size: 15px;
       }
     }

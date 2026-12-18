@@ -7,6 +7,10 @@ import {
   tasaDiaria,
   siguientePago,
   diasEntre,
+  totalesPorMes,
+  gastosPorConcepto,
+  topeEje,
+  pesosCortos,
 } from './presupuesto';
 
 const mov = (
@@ -122,5 +126,63 @@ describe('siguientePago', () => {
     );
     expect(siguientePago('2026-12-01', 'una_vez', '2026-12-17')).toBeNull();
     expect(diasEntre('2026-12-17', '2026-12-20')).toBe(3);
+  });
+
+  describe('Resumen', () => {
+    const m = (
+      id: string,
+      fecha: string,
+      tipo: 'ingreso' | 'retiro',
+      concepto: string,
+      monto: number,
+    ): Movimiento => ({ id, fecha, tipo, concepto, monto });
+    const movs = [
+      m('1', '2026-12-01', 'ingreso', 'Salario', 4_000_000),
+      m('2', '2026-12-03', 'retiro', 'Arriendo', 1_200_000),
+      m('3', '2026-12-05', 'retiro', 'mercado', 300_000),
+      m('4', '2026-12-09', 'retiro', 'Mercado ', 200_000),
+      m('5', '2026-11-02', 'retiro', 'Arriendo', 1_200_000),
+      m('6', '2026-01-02', 'ingreso', 'Prima', 999),
+    ];
+
+    it('suma ingresos y gastos de los últimos meses, cruzando el año', () => {
+      const t = totalesPorMes(movs, 2027, 1, 3);
+      expect(t.map((x) => `${x.anio}-${x.mes}`)).toEqual([
+        '2026-11',
+        '2026-12',
+        '2027-1',
+      ]);
+      expect(t[0]).toEqual(
+        jasmine.objectContaining({ ingresos: 0, gastos: 1_200_000 }),
+      );
+      expect(t[1]).toEqual(
+        jasmine.objectContaining({ ingresos: 4_000_000, gastos: 1_700_000 }),
+      );
+      expect(t[2].gastos).toBe(0);
+    });
+
+    it('agrupa los gastos por concepto sin importar mayúsculas', () => {
+      const g = gastosPorConcepto(movs, 2026, 12);
+      expect(g.map((x) => x.concepto)).toEqual(['Arriendo', 'mercado']);
+      expect(g[1].monto).toBe(500_000);
+      expect(Math.round(g[0].porcentaje)).toBe(71);
+    });
+
+    it('junta en "Otros" lo que pasa del máximo', () => {
+      const muchos = [1, 2, 3, 4].map((i) =>
+        m(`x${i}`, '2026-12-10', 'retiro', `C${i}`, i * 100),
+      );
+      const g = gastosPorConcepto(muchos, 2026, 12, 3);
+      expect(g.map((x) => x.concepto)).toEqual(['C4', 'C3', 'Otros']);
+      expect(g[2].monto).toBe(300);
+    });
+
+    it('redondea el eje y escribe cifras cortas', () => {
+      expect(topeEje(5_630_000)).toBe(10_000_000);
+      expect(topeEje(2_100_000)).toBe(2_500_000);
+      expect(topeEje(0)).toBe(1);
+      expect(pesosCortos(7_500_000)).toBe('7,5 M');
+      expect(pesosCortos(850_000)).toBe('850 mil');
+    });
   });
 });

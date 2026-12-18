@@ -245,3 +245,106 @@ export function siguientePago(
 /** Días entre dos fechas AAAA-MM-DD (b − a). */
 export const diasEntre = (a: string, b: string): number =>
   Math.round((aMs(b) - aMs(a)) / MS_DIA);
+
+/** Lo que entró y salió en un mes, sin intereses (para el Resumen). */
+export interface TotalesMes {
+  anio: number;
+  mes: number;
+  ingresos: number;
+  gastos: number;
+}
+
+/** Un concepto de gasto con su total y su parte de los gastos del mes. */
+export interface GastoConcepto {
+  concepto: string;
+  monto: number;
+  /** 0 a 100 */
+  porcentaje: number;
+}
+
+const claveMes = (anio: number, mes: number) =>
+  `${anio}-${String(mes).padStart(2, '0')}`;
+
+/** Ingresos y retiros de los `n` meses que terminan en `anio`-`mes`, del más viejo al elegido. */
+export function totalesPorMes(
+  movimientos: readonly Movimiento[],
+  anio: number,
+  mes: number,
+  n = 6,
+): TotalesMes[] {
+  const lista: TotalesMes[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(anio, mes - 1 - i, 1));
+    lista.push({
+      anio: d.getUTCFullYear(),
+      mes: d.getUTCMonth() + 1,
+      ingresos: 0,
+      gastos: 0,
+    });
+  }
+  const porClave = new Map(lista.map((t) => [claveMes(t.anio, t.mes), t]));
+  for (const m of movimientos) {
+    const t = porClave.get(m.fecha.slice(0, 7));
+    if (!t) continue;
+    if (m.tipo === 'ingreso') t.ingresos += m.monto;
+    else t.gastos += m.monto;
+  }
+  return lista;
+}
+
+/**
+ * Los retiros del mes agrupados por concepto (sin importar mayúsculas), del
+ * más grande al más chico. Después de `maximo` conceptos, el resto va junto
+ * en "Otros".
+ */
+export function gastosPorConcepto(
+  movimientos: readonly Movimiento[],
+  anio: number,
+  mes: number,
+  maximo = 6,
+): GastoConcepto[] {
+  const clave = claveMes(anio, mes);
+  const grupos = new Map<string, { concepto: string; monto: number }>();
+  let total = 0;
+  for (const m of movimientos) {
+    if (m.tipo !== 'retiro' || !m.fecha.startsWith(clave)) continue;
+    const nombre = m.concepto.trim() || 'Sin concepto';
+    const k = nombre.toLocaleLowerCase('es-CO');
+    const g = grupos.get(k) ?? { concepto: nombre, monto: 0 };
+    g.monto += m.monto;
+    grupos.set(k, g);
+    total += m.monto;
+  }
+  const orden = [...grupos.values()].sort((a, b) => b.monto - a.monto);
+  const visibles =
+    orden.length > maximo ? orden.slice(0, maximo - 1) : orden.slice();
+  if (orden.length > maximo) {
+    visibles.push({
+      concepto: 'Otros',
+      monto: orden.slice(maximo - 1).reduce((s, g) => s + g.monto, 0),
+    });
+  }
+  return visibles.map((g) => ({
+    ...g,
+    porcentaje: total > 0 ? (g.monto / total) * 100 : 0,
+  }));
+}
+
+/** Un tope "bonito" para el eje: 1, 2, 2,5 o 5 por una potencia de 10. */
+export function topeEje(valor: number): number {
+  if (!(valor > 0)) return 1;
+  const potencia = Math.pow(10, Math.floor(Math.log10(valor)));
+  for (const f of [1, 2, 2.5, 5, 10]) {
+    if (valor <= f * potencia) return f * potencia;
+  }
+  return 10 * potencia;
+}
+
+/** 1.250.000 → "1,3 M"; 850.000 → "850 mil" (para los ejes). */
+export function pesosCortos(valor: number): string {
+  const f = (n: number) =>
+    new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 }).format(n);
+  if (valor >= 1e6) return `${f(valor / 1e6)} M`;
+  if (valor >= 1e3) return `${f(valor / 1e3)} mil`;
+  return f(valor);
+}

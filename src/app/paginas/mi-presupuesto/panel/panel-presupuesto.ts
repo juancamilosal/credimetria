@@ -1,7 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosPipe } from '../../../compartido/pipes/formato';
+import { PesosPipe, formatoPesos } from '../../../compartido/pipes/formato';
 import { PresupuestoService } from '../../../core/servicios/presupuesto.service';
 import {
   CONCEPTOS_SUGERIDOS,
@@ -52,6 +53,7 @@ export { leerMonto, leerTasa };
 })
 export class PanelPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
+  private readonly dialogo = inject(DialogoService);
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
 
@@ -188,7 +190,13 @@ export class PanelPresupuesto implements OnInit {
   }
 
   protected async borrar(m: Movimiento): Promise<void> {
-    if (!confirm(`¿Borrar "${m.concepto}"?`)) return;
+    const si = await this.dialogo.confirmar({
+      titulo: `¿Borrar "${m.concepto}"?`,
+      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto'} de ${formatoPesos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
+      aceptar: 'Borrar',
+      peligro: true,
+    });
+    if (!si) return;
     try {
       await this.presupuesto.borrarMovimiento(m.id);
       this.movimientos.update((l) => l.filter((x) => x.id !== m.id));

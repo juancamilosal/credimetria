@@ -1,7 +1,8 @@
 // Crea en Directus lo de Mi presupuesto: las colecciones
 // `usuarios_presupuesto`, `movimientos_presupuesto`,
-// `recordatorios_presupuesto` y `bolsillos_presupuesto` (con borrado en
-// cascada), la política "Servidor presupuesto" (solo esas 4 colecciones) y
+// `recordatorios_presupuesto`, `bolsillos_presupuesto` y
+// `partidas_presupuesto` (con borrado en cascada), la política "Servidor
+// presupuesto" (solo esas 5 colecciones) y
 // su usuario con token,
 // que es el PRESUPUESTO_TOKEN del servidor web. Se puede correr varias
 // veces: lo que ya existe no se toca.
@@ -231,6 +232,54 @@ const BOLSILLOS = {
   ],
 };
 
+const PARTIDAS = {
+  collection: "partidas_presupuesto",
+  meta: {
+    icon: "account_balance_wallet",
+    note: "Presupuesto mensual: ingresos y egresos que se repiten cada mes",
+    display_template: "{{concepto}}",
+  },
+  schema: {},
+  fields: [
+    ID,
+    CREADO,
+    USUARIO_REL,
+    {
+      field: "tipo",
+      type: "string",
+      schema: { is_nullable: false },
+      meta: {
+        interface: "select-dropdown",
+        options: {
+          choices: opciones([
+            ["ingreso", "Ingreso"],
+            ["egreso", "Egreso"],
+          ]),
+        },
+      },
+    },
+    { field: "categoria", type: "string", schema: { is_nullable: false } },
+    { field: "concepto", type: "string", schema: { is_nullable: false } },
+    {
+      field: "monto",
+      type: "decimal",
+      schema: { numeric_precision: 16, numeric_scale: 2, is_nullable: false },
+    },
+    {
+      field: "dia",
+      type: "integer",
+      meta: { note: "Día del mes en que llega o se paga (1 a 31)" },
+    },
+    {
+      field: "recordatorio",
+      type: "uuid",
+      meta: {
+        note: "El recordatorio mensual creado desde esta partida (si hay)",
+      },
+    },
+  ],
+};
+
 const RECORDATORIOS = {
   collection: "recordatorios_presupuesto",
   meta: {
@@ -368,6 +417,7 @@ async function politica() {
     "movimientos_presupuesto",
     "recordatorios_presupuesto",
     "bolsillos_presupuesto",
+    "partidas_presupuesto",
   ]) {
     for (const accion of ["create", "read", "update", "delete"]) {
       const hay = await api(
@@ -421,6 +471,8 @@ await crearColeccion(RECORDATORIOS);
 await relacionUsuario("movimientos_presupuesto");
 await crearColeccion(BOLSILLOS);
 await relacionUsuario("recordatorios_presupuesto");
+await crearColeccion(PARTIDAS);
 await relacionUsuario("bolsillos_presupuesto");
+await relacionUsuario("partidas_presupuesto");
 await usuarioServidor(await politica());
 console.log("Listo.");

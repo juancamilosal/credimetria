@@ -14,6 +14,7 @@ import {
   rutasPresupuesto,
   siguientePago,
   validarRecordatorio,
+  proximoDia,
 } from "../presupuesto.mjs";
 
 const SECRETO = "s".repeat(40);
@@ -24,6 +25,7 @@ function almacenMemoria() {
   const M = new Map();
   const R = new Map();
   const B = new Map();
+  const P = new Map();
   let n = 0;
   const id = () => `id-${++n}`;
   const de = (mapa, usuario) =>
@@ -33,6 +35,7 @@ function almacenMemoria() {
     M,
     R,
     B,
+    P,
     usuarioPorCorreo: async (c) =>
       [...U.values()].find((u) => u.correo === c) ?? null,
     usuarioPorDocumento: async (t, d) =>
@@ -53,6 +56,7 @@ function almacenMemoria() {
       for (const m of de(M, i)) M.delete(m.id);
       for (const r of de(R, i)) R.delete(r.id);
       for (const b of de(B, i)) B.delete(b.id);
+      for (const x of de(P, i)) P.delete(x.id);
     },
     movimientos: async (u) => de(M, u),
     contarMovimientos: async (u) => de(M, u).length,
@@ -82,6 +86,15 @@ function almacenMemoria() {
     },
     cambiarBolsillo: async (i, d) => Object.assign(B.get(i), d),
     borrarBolsillo: async (i) => B.delete(i),
+    partidas: async (u) => de(P, u),
+    partidaDe: async (u, i) => (P.get(i)?.usuario === u ? P.get(i) : null),
+    crearPartida: async (d) => {
+      const x = { id: id(), ...d };
+      P.set(x.id, x);
+      return { ...x };
+    },
+    cambiarPartida: async (i, d) => ({ ...Object.assign(P.get(i), d) }),
+    borrarPartida: async (i) => P.delete(i),
     borrarSinConfirmar: async (fecha) => {
       let n = 0;
       for (const u of [...U.values()]) {
@@ -488,6 +501,107 @@ test("bolsillos: varios saldos con su tasa, cada quien los suyos", async () => {
       ).status,
       404,
     );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("próximo día del mes para el recordatorio", () => {
+  assert.equal(proximoDia(15, "2026-12-18"), "2027-01-15");
+  assert.equal(proximoDia(18, "2026-12-18"), "2026-12-18");
+  assert.equal(proximoDia(31, "2026-02-10"), "2026-02-28");
+  assert.equal(proximoDia(25, "2026-12-26"), "2027-01-25");
+});
+
+test("presupuesto mensual: partidas y su recordatorio", async () => {
+  const s = await servidor();
+  try {
+    assert.equal((await s.pedir("GET", "/partidas")).status, 401);
+    await conCuenta(s);
+    const salario = await s.pedir("POST", "/partidas", {
+      tipo: "ingreso",
+      categoria: "salario",
+      concepto: "Salario",
+      monto: 4200000,
+      dia: 30,
+      recordar: true, // un ingreso no lleva recordatorio
+    });
+    assert.equal(salario.status, 201);
+    assert.equal(salario.datos.partida.recordar, false);
+    assert.equal(s.almacen.R.size, 0);
+
+    const carro = await s.pedir("POST", "/partidas", {
+      tipo: "egreso",
+      categoria: "credito",
+      concepto: "Cuota del carro",
+      monto: 850000,
+      dia: 5,
+      recordar: true,
+      diasAntes: 2,
+    });
+    assert.equal(carro.status, 201);
+    assert.equal(carro.datos.partida.recordar, true);
+    const rec = [...s.almacen.R.values()][0];
+    assert.equal(rec.titulo, "Cuota del carro");
+    assert.equal(rec.frecuencia, "mensual");
+    assert.equal(rec.dias_antes, 2);
+    assert.match(rec.fecha_inicio, /-05$/);
+
+    // Recordar sin día no se puede.
+    assert.equal(
+      (
+        await s.pedir("POST", "/partidas", {
+          tipo: "egreso",
+          categoria: "servicios",
+          concepto: "Energía",
+          monto: 120000,
+          recordar: true,
+        })
+      ).datos.error,
+      "dia",
+    );
+
+    // Cambiar la partida cambia su recordatorio.
+    const id = carro.datos.partida.id;
+    const cambio = await s.pedir("PATCH", `/partidas/${id}`, {
+      tipo: "egreso",
+      categoria: "credito",
+      concepto: "Cuota del carro",
+      monto: 900000,
+      dia: 10,
+      recordar: true,
+      diasAntes: 2,
+    });
+    assert.equal(cambio.status, 200);
+    assert.equal(rec.monto, 900000);
+    assert.match(rec.fecha_inicio, /-10$/);
+
+    const lista = (await s.pedir("GET", "/partidas")).datos.partidas;
+    assert.equal(lista.length, 2);
+    assert.equal(lista.find((x) => x.id === id).diasAntes, 2);
+
+    // Quitar "recordar" borra el recordatorio; borrar la partida también.
+    await s.pedir("PATCH", `/partidas/${id}`, {
+      tipo: "egreso",
+      categoria: "credito",
+      concepto: "Cuota del carro",
+      monto: 900000,
+      dia: 10,
+      recordar: false,
+    });
+    assert.equal(s.almacen.R.size, 0);
+    await s.pedir("PATCH", `/partidas/${id}`, {
+      tipo: "egreso",
+      categoria: "credito",
+      concepto: "Cuota del carro",
+      monto: 900000,
+      dia: 10,
+      recordar: true,
+    });
+    assert.equal(s.almacen.R.size, 1);
+    assert.equal((await s.pedir("DELETE", `/partidas/${id}`)).status, 200);
+    assert.equal(s.almacen.R.size, 0);
+    assert.equal(s.almacen.P.size, 1);
   } finally {
     s.cerrar();
   }

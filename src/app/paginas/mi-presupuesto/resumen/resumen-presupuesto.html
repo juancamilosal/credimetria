@@ -1,0 +1,348 @@
+<div class="wrap pagina">
+  <app-nav-presupuesto />
+
+  @if (cargando()) {
+    <p class="muted" role="status">Cargando tu resumen…</p>
+  } @else if (errorCarga()) {
+    <div class="mp-aviso mp-aviso-error" role="alert">
+      <p>No pudimos cargar tu resumen.</p>
+      <button class="btn-texto" type="button" (click)="cargar()">
+        Intentar de nuevo
+      </button>
+    </div>
+  } @else {
+    <!-- Mes -->
+    <nav class="periodo" aria-label="Elegir mes">
+      <button
+        class="btn-icono"
+        type="button"
+        aria-label="Mes anterior"
+        (click)="moverMes(-1)"
+      >
+        ‹
+      </button>
+      <h2 class="periodo-mes" aria-live="polite">
+        {{ meses[mes() - 1] }} {{ anio() }}
+      </h2>
+      <button
+        class="btn-icono"
+        type="button"
+        aria-label="Mes siguiente"
+        [disabled]="esMesActual()"
+        (click)="moverMes(1)"
+      >
+        ›
+      </button>
+    </nav>
+
+    <!-- El mes en cifras -->
+    <section class="kpis" aria-label="El mes en cifras">
+      <div class="kpi">
+        <span class="kpi-etq"
+          ><span class="punto ingreso" aria-hidden="true"></span>Entró</span
+        >
+        <span class="cifra kpi-valor">{{ delMes().ingresos | pesos }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-etq"
+          ><span class="punto gasto" aria-hidden="true"></span>Gastaste</span
+        >
+        <span class="cifra kpi-valor">{{ delMes().gastos | pesos }}</span>
+        @if (cambioGastos(); as c) {
+          <span class="kpi-nota">
+            {{ c > 0 ? "▲" : "▼" }} {{ (c < 0 ? -c : c) | number: "1.0-0" }} %
+            {{ c > 0 ? "más" : "menos" }} que el mes anterior
+          </span>
+        }
+      </div>
+      <div class="kpi">
+        <span class="kpi-etq">Balance</span>
+        <span class="cifra kpi-valor" [class.negativo]="delMes().balance < 0"
+          >{{ delMes().balance < 0 ? "−" : "+"
+          }}{{
+            (delMes().balance < 0 ? -delMes().balance : delMes().balance)
+              | pesos
+          }}</span
+        >
+      </div>
+      <div class="kpi">
+        <span class="kpi-etq">Ahorraste</span>
+        @if (delMes().ahorro !== null && delMes().ahorro! >= 0) {
+          <span class="cifra kpi-valor"
+            >{{ delMes().ahorro | number: "1.0-0" }} %</span
+          >
+          <span class="kpi-nota">de lo que entró</span>
+        } @else if (delMes().ahorro !== null) {
+          <span class="cifra kpi-valor negativo">0 %</span>
+          <span class="kpi-nota">Gastaste más de lo que entró</span>
+        } @else {
+          <span class="cifra kpi-valor">—</span>
+          <span class="kpi-nota">Sin ingresos este mes</span>
+        }
+      </div>
+    </section>
+
+    @if (!hayMovimientos()) {
+      <div class="vacio">
+        <p>
+          Aún no hay movimientos en estos meses. Cuando anotes lo que entra y
+          sale, aquí verás tus gráficas.
+        </p>
+        <a class="btn btn-principal" routerLink="/mi-presupuesto/panel"
+          >Anotar un movimiento</a
+        >
+      </div>
+    } @else {
+      <div class="graficas">
+        <!-- Ingresos vs. gastos, 6 meses -->
+        <section class="tarjeta" aria-labelledby="tituloIvG">
+          <header class="t-cab">
+            <div>
+              <h2 id="tituloIvG">Ingresos vs. gastos</h2>
+              <p class="muted t-sub">Últimos 6 meses</p>
+            </div>
+            <div class="leyenda" aria-hidden="true">
+              <span><span class="punto ingreso"></span>Ingresos</span>
+              <span><span class="punto gasto"></span>Gastos</span>
+            </div>
+          </header>
+
+          @if (!verTabla()) {
+            <div
+              class="barras"
+              role="img"
+              aria-label="Ingresos y gastos de los últimos 6 meses. Abre la tabla para ver las cifras."
+            >
+              <div class="eje" aria-hidden="true">
+                @for (m of eje().marcas; track m.pos) {
+                  <span class="eje-marca" [style.bottom.%]="m.pos">{{
+                    m.texto
+                  }}</span>
+                }
+              </div>
+              <div class="plot">
+                @for (m of eje().marcas; track m.pos) {
+                  <span
+                    class="rejilla"
+                    [class.base]="m.pos === 0"
+                    [style.bottom.%]="m.pos"
+                    aria-hidden="true"
+                  ></span>
+                }
+                @for (t of seisMeses(); track t.anio * 100 + t.mes) {
+                  <button
+                    type="button"
+                    class="grupo"
+                    [class.elegido]="esElegido(t.anio, t.mes)"
+                    [attr.aria-label]="
+                      meses[t.mes - 1] +
+                      ' ' +
+                      t.anio +
+                      ': ingresos ' +
+                      (t.ingresos | pesos) +
+                      ', gastos ' +
+                      (t.gastos | pesos)
+                    "
+                    (click)="elegir(t.anio, t.mes)"
+                  >
+                    <span class="columnas">
+                      <span
+                        class="barra ingreso"
+                        [style.height.%]="alto(t.ingresos)"
+                      ></span>
+                      <span
+                        class="barra gasto"
+                        [style.height.%]="alto(t.gastos)"
+                      ></span>
+                    </span>
+                    <span class="tip" aria-hidden="true">
+                      <strong>{{ meses[t.mes - 1] }} {{ t.anio }}</strong>
+                      <span
+                        ><span class="punto ingreso"></span>Ingresos
+                        <b class="cifra">{{ t.ingresos | pesos }}</b></span
+                      >
+                      <span
+                        ><span class="punto gasto"></span>Gastos
+                        <b class="cifra">{{ t.gastos | pesos }}</b></span
+                      >
+                    </span>
+                  </button>
+                }
+              </div>
+              <div class="meses" aria-hidden="true">
+                @for (t of seisMeses(); track t.anio * 100 + t.mes) {
+                  <span [class.elegido]="esElegido(t.anio, t.mes)">{{
+                    mesesCortos[t.mes - 1]
+                  }}</span>
+                }
+              </div>
+            </div>
+          } @else {
+            <div class="tabla-envoltura">
+              <table class="tabla">
+                <caption class="visualmente-oculto">
+                  Ingresos y gastos de los últimos 6 meses
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Mes</th>
+                    <th scope="col">Ingresos</th>
+                    <th scope="col">Gastos</th>
+                    <th scope="col">Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of seisMeses(); track t.anio * 100 + t.mes) {
+                    <tr>
+                      <th scope="row">{{ meses[t.mes - 1] }} {{ t.anio }}</th>
+                      <td class="cifra">{{ t.ingresos | pesos }}</td>
+                      <td class="cifra">{{ t.gastos | pesos }}</td>
+                      <td class="cifra">
+                        {{ t.ingresos - t.gastos < 0 ? "−" : ""
+                        }}{{
+                          (t.ingresos - t.gastos < 0
+                            ? t.gastos - t.ingresos
+                            : t.ingresos - t.gastos
+                          ) | pesos
+                        }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <button
+            class="btn-texto ver-tabla"
+            type="button"
+            [attr.aria-pressed]="verTabla()"
+            (click)="verTabla.set(!verTabla())"
+          >
+            {{ verTabla() ? "Ver gráfica" : "Ver como tabla" }}
+          </button>
+        </section>
+
+        <!-- En qué se va la plata -->
+        <section class="tarjeta" aria-labelledby="tituloConceptos">
+          <header class="t-cab">
+            <div>
+              <h2 id="tituloConceptos">¿En qué se te va la plata?</h2>
+              <p class="muted t-sub">
+                Gastos de {{ meses[mes() - 1].toLowerCase() }} por concepto
+              </p>
+            </div>
+          </header>
+          @if (conceptos().length) {
+            <ol class="conceptos">
+              @for (c of conceptos(); track c.concepto; let i = $index) {
+                <li>
+                  <div class="c-fila">
+                    <span class="c-nombre">{{ c.concepto }}</span>
+                    <span class="c-valor"
+                      ><span class="cifra">{{ c.monto | pesos }}</span>
+                      <span class="c-pct"
+                        >{{ c.porcentaje | number: "1.0-0" }} %</span
+                      ></span
+                    >
+                  </div>
+                  <span class="c-pista" aria-hidden="true"
+                    ><span
+                      class="c-barra"
+                      [style.width.%]="(c.monto / conceptos()[0].monto) * 100"
+                    ></span
+                  ></span>
+                </li>
+              }
+            </ol>
+            @if (conceptos()[0]; as top) {
+              <p class="nota">
+                Lo que más te gastaste fue
+                <strong>{{ top.concepto }}</strong
+                >: {{ top.porcentaje | number: "1.0-0" }} % de tus gastos del
+                mes.
+              </p>
+            }
+          } @else {
+            <p class="muted vacio-corto">No hay gastos en este mes.</p>
+          }
+        </section>
+      </div>
+    }
+
+    <!-- Presupuesto vs. real -->
+    <section class="tarjeta" aria-labelledby="tituloFrente">
+      <header class="t-cab">
+        <div>
+          <h2 id="tituloFrente">Tu presupuesto vs. lo real</h2>
+          <p class="muted t-sub">
+            Lo que anotaste en tu presupuesto mensual frente a lo que pasó en
+            {{ meses[mes() - 1].toLowerCase() }}
+          </p>
+        </div>
+      </header>
+      @if (frente(); as f) {
+        <div class="frente">
+          @for (
+            fila of [
+              { nombre: "Ingresos", clase: "ingreso", d: f.ingresos },
+              { nombre: "Gastos", clase: "gasto", d: f.gastos },
+            ];
+            track fila.nombre
+          ) {
+            <div class="f-fila">
+              <div class="c-fila">
+                <span class="c-nombre"
+                  ><span class="punto" [class]="fila.clase"></span
+                  >{{ fila.nombre }}</span
+                >
+                <span class="c-valor">
+                  <span class="cifra">{{ fila.d.real | pesos }}</span>
+                  <span class="c-pct"
+                    >de {{ fila.d.presupuesto | pesos }}
+                    @if (fila.d.porcentaje !== null) {
+                      · {{ fila.d.porcentaje | number: "1.0-0" }} %
+                    }
+                  </span>
+                </span>
+              </div>
+              <span class="c-pista alta" aria-hidden="true">
+                <span
+                  class="c-barra"
+                  [class]="fila.clase"
+                  [style.width.%]="fila.d.anchoReal"
+                ></span>
+                <span
+                  class="f-plan"
+                  [style.left.%]="fila.d.posPlan"
+                  title="Presupuesto"
+                ></span>
+              </span>
+            </div>
+          }
+          <p class="nota">
+            La rayita marca lo que presupuestaste.
+            @if (
+              f.gastos.presupuesto > 0 && f.gastos.real > f.gastos.presupuesto
+            ) {
+              <strong
+                >Este mes gastaste
+                {{ f.gastos.real - f.gastos.presupuesto | pesos }} más de lo
+                presupuestado.</strong
+              >
+            }
+          </p>
+        </div>
+      } @else {
+        <div class="vacio-corto">
+          <p class="muted">
+            Arma tu presupuesto mensual con lo que te entra y tus obligaciones
+            para compararlo aquí con lo real.
+          </p>
+          <a class="btn btn-borde" routerLink="/mi-presupuesto/mensual"
+            >Armar mi presupuesto</a
+          >
+        </div>
+      }
+    </section>
+  }
+</div>

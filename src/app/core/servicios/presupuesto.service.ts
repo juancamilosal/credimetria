@@ -48,6 +48,38 @@ export interface Recordatorio {
 
 export type RecordatorioNuevo = Omit<Recordatorio, 'id'>;
 
+/**
+ * Lo que entra o sale cada mes (salario, ventas, arriendo, cuota del
+ * carro…). Un egreso con `recordar` tiene su recordatorio de pago mensual.
+ */
+export interface PartidaNueva {
+  tipo: 'ingreso' | 'egreso';
+  /** Ingreso: CATEGORIAS_INGRESO. Egreso: TIPOS_RECORDATORIO. */
+  categoria: string;
+  concepto: string;
+  monto: number;
+  /** Día del mes en que llega o se paga (1 a 31), o null. */
+  dia: number | null;
+  recordar: boolean;
+  diasAntes: number;
+}
+
+export interface Partida extends PartidaNueva {
+  id: string;
+  /** Id del recordatorio de pago que se creó desde la partida. */
+  recordatorio: string | null;
+}
+
+export const CATEGORIAS_INGRESO: { id: string; texto: string }[] = [
+  { id: 'salario', texto: 'Salario' },
+  { id: 'ventas', texto: 'Ventas' },
+  { id: 'honorarios', texto: 'Honorarios' },
+  { id: 'arriendos', texto: 'Arriendos que recibo' },
+  { id: 'pension', texto: 'Pensión' },
+  { id: 'inversiones', texto: 'Inversiones' },
+  { id: 'otro', texto: 'Otro ingreso' },
+];
+
 export interface DatosRegistro {
   nombre: string;
   apellido: string;
@@ -59,7 +91,7 @@ export interface DatosRegistro {
 }
 
 export const TEXTO_AUTORIZACION_PRESUPUESTO =
-  'Autorizo a Credimetría a tratar mis datos (nombre, documento, correo, movimientos, bolsillos y recordatorios) para crear y manejar mi cuenta de Mi presupuesto y enviarme por correo los recordatorios que cree, según la política de tratamiento de datos.';
+  'Autorizo a Credimetría a tratar mis datos (nombre, documento, correo, movimientos, bolsillos, presupuesto mensual y recordatorios) para crear y manejar mi cuenta de Mi presupuesto y enviarme por correo los recordatorios que cree, según la política de tratamiento de datos.';
 
 export const TIPOS_RECORDATORIO: { id: string; texto: string }[] = [
   { id: 'credito', texto: 'Cuota de crédito' },
@@ -279,6 +311,33 @@ export class PresupuestoService {
   async borrarRecordatorio(id: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${this.api}/recordatorios/${encodeURIComponent(id)}`),
+    );
+  }
+
+  async partidas(): Promise<Partida[]> {
+    const r = await firstValueFrom(
+      this.http.get<{ partidas: Partida[] }>(`${this.api}/partidas`),
+    );
+    return r.partidas;
+  }
+
+  /** Crea la partida, o la cambia si viene `id`. */
+  async guardarPartida(d: PartidaNueva, id?: string): Promise<Partida> {
+    const r = await firstValueFrom(
+      id
+        ? this.http.patch<{ partida: Partida }>(
+            `${this.api}/partidas/${encodeURIComponent(id)}`,
+            d,
+          )
+        : this.http.post<{ partida: Partida }>(`${this.api}/partidas`, d),
+    );
+    return r.partida;
+  }
+
+  /** Borra la partida y su recordatorio, si tiene. */
+  async borrarPartida(id: string): Promise<void> {
+    await firstValueFrom(
+      this.http.delete(`${this.api}/partidas/${encodeURIComponent(id)}`),
     );
   }
 }
