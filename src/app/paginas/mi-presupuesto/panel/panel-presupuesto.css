@@ -135,8 +135,9 @@ p {
 .tipos {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
+  grid-auto-columns: minmax(max-content, 1fr);
+  gap: 4px;
+  container-type: inline-size;
   background: var(--cm-fondo);
   border-radius: var(--cm-r-campo);
   padding: 4px;
@@ -148,10 +149,32 @@ p {
   font-weight: 700;
   border: 0;
   border-radius: calc(var(--cm-r-campo) - 2px);
-  padding: 10px 8px;
+  padding: 8px 6px;
   background: transparent;
   color: var(--cm-gris);
   cursor: pointer;
+  /* Ícono arriba y texto debajo; arriba alineados para que los textos
+     queden en la misma línea aunque uno ocupe dos renglones */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.tipo-icono {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.tipo-texto {
+  /* En una sola línea: en columnas angostas la letra se achica un poco */
+  font-size: min(14px, 5cqi);
+  white-space: nowrap;
 }
 
 /* El tipo elegido va en azul de la marca, como el botón principal */

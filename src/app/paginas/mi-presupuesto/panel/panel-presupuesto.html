@@ -185,7 +185,8 @@
             [attr.aria-checked]="tipo() === 'ingreso'"
             (click)="cambiarTipo('ingreso')"
           >
-            + Ingreso
+            <span class="tipo-icono" aria-hidden="true">+</span>
+            <span class="tipo-texto">Ingreso</span>
           </button>
           <button
             type="button"
@@ -195,7 +196,8 @@
             [attr.aria-checked]="tipo() === 'retiro'"
             (click)="cambiarTipo('retiro')"
           >
-            − Retiro o gasto
+            <span class="tipo-icono" aria-hidden="true">−</span>
+            <span class="tipo-texto">Retiro o gasto</span>
           </button>
           @if (cuentas().length >= 2 || tipo() === "traslado") {
             <button
@@ -206,7 +208,8 @@
               [attr.aria-checked]="tipo() === 'traslado'"
               (click)="cambiarTipo('traslado')"
             >
-              ⇄ Traslado
+              <span class="tipo-icono" aria-hidden="true">⇄</span>
+              <span class="tipo-texto">Traslado</span>
             </button>
           }
         </div>

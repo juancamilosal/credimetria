@@ -650,6 +650,10 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   cuenta" (cuántos movimientos faltan por asignar). Tocar una tarjeta filtra
   los movimientos de esa cuenta; tocarla otra vez vuelve a "Todas". En
   celular las tarjetas se deslizan de lado.
+- **Botones del tipo de movimiento:** "Ingreso", "Retiro o gasto" y
+  "Traslado" llevan el ícono arriba (+, −, ⇄) y el texto debajo, en una sola
+  línea y alineados; en columnas angostas la letra se achica un poco
+  (`5cqi`).
 - **Traslados entre cuentas:** con dos cuentas o más aparece "⇄ Traslado"
   (Desde, Hacia y una nota opcional; por defecto el concepto es "Traslado").
   Se guarda como movimiento `tipo: 'traslado'` con `cuenta` (de dónde sale) y
