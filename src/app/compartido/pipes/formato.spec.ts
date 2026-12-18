@@ -1,4 +1,9 @@
-import { formatoPesos, formatoTasa, PuntosPipe } from './formato';
+import {
+  formatoPesos,
+  formatoPesosExactos,
+  formatoTasa,
+  PuntosPipe,
+} from './formato';
 
 describe('formato', () => {
   it('escribe pesos con punto de miles', () => {
@@ -14,5 +19,15 @@ describe('formato', () => {
 
   it('escribe la diferencia en puntos', () => {
     expect(new PuntosPipe().transform(21.48 - 14.1)).toBe('+7,38 pts');
+  });
+});
+
+describe('formatoPesosExactos', () => {
+  it('muestra los centavos solo si los hay', () => {
+    expect(formatoPesosExactos(1_285_460.86)).toBe('$1.285.460,86');
+    expect(formatoPesosExactos(1_285_460.8)).toBe('$1.285.460,80');
+    expect(formatoPesosExactos(1_285_461)).toBe('$1.285.461');
+    expect(formatoPesosExactos(0.1 + 0.2)).toBe('$0,30');
+    expect(formatoPesosExactos(1_000.004)).toBe('$1.000');
   });
 });

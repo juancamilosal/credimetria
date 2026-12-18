@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosPipe } from '../../../compartido/pipes/formato';
+import { PesosExactosPipe } from '../../../compartido/pipes/formato';
 import {
   FRECUENCIAS,
   PresupuestoService,
@@ -62,7 +62,13 @@ interface Borrador {
  */
 @Component({
   selector: 'app-recordatorios-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosPipe, NavPresupuesto, Selector],
+  imports: [
+    FormsModule,
+    EntradaMoneda,
+    PesosExactosPipe,
+    NavPresupuesto,
+    Selector,
+  ],
   templateUrl: './recordatorios-presupuesto.html',
   styleUrl: './recordatorios-presupuesto.css',
 })

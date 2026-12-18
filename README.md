@@ -602,6 +602,11 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   cada hora (y al minuto de arrancar) y manda los correos entre 7 a. m. y
   9 p. m. hora de Colombia; `avisado_para` y `avisado_dia_para` evitan
   repetir el aviso del mismo pago.
+- **Centavos:** en Mi presupuesto los valores se muestran con centavos
+  cuando los tienen (`formatoPesosExactos` y el pipe `pesosExactos` en
+  `compartido/pipes/formato.ts`: $1.285.460,86, y $1.285.461 si no hay
+  centavos); el servidor los guarda con 2 decimales. El resto del sitio sigue
+  redondeando al peso (`pesos`).
 - **Listas:** las de concepto, tipo, "Se repite" y "Avisarme" usan
   `compartido/selector/` (`app-selector`) en lugar del select del navegador:
   mismo estilo en claro y oscuro, y se maneja con el teclado (flechas, Inicio,

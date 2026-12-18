@@ -2,7 +2,10 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosPipe, formatoPesos } from '../../../compartido/pipes/formato';
+import {
+  PesosExactosPipe,
+  formatoPesosExactos,
+} from '../../../compartido/pipes/formato';
 import { PresupuestoService } from '../../../core/servicios/presupuesto.service';
 import {
   CONCEPTOS_SUGERIDOS,
@@ -43,7 +46,7 @@ export { leerMonto, leerTasa };
   imports: [
     FormsModule,
     EntradaMoneda,
-    PesosPipe,
+    PesosExactosPipe,
     NavPresupuesto,
     Selector,
     BolsillosPresupuesto,
@@ -192,7 +195,7 @@ export class PanelPresupuesto implements OnInit {
   protected async borrar(m: Movimiento): Promise<void> {
     const si = await this.dialogo.confirmar({
       titulo: `¿Borrar "${m.concepto}"?`,
-      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto'} de ${formatoPesos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
+      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto'} de ${formatoPesosExactos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
       aceptar: 'Borrar',
       peligro: true,
     });

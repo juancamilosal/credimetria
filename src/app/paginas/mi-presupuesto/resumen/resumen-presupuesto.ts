@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { PesosPipe } from '../../../compartido/pipes/formato';
+import { PesosExactosPipe } from '../../../compartido/pipes/formato';
 import {
   Partida,
   PresupuestoService,
@@ -26,7 +26,7 @@ const MESES_CORTOS = MESES.map((m) => m.slice(0, 3));
  */
 @Component({
   selector: 'app-resumen-presupuesto',
-  imports: [DecimalPipe, PesosPipe, NavPresupuesto, RouterLink],
+  imports: [DecimalPipe, PesosExactosPipe, NavPresupuesto, RouterLink],
   templateUrl: './resumen-presupuesto.html',
   styleUrl: './resumen-presupuesto.css',
 })

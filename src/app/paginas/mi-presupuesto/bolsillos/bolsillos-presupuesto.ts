@@ -9,7 +9,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosPipe } from '../../../compartido/pipes/formato';
+import { PesosExactosPipe } from '../../../compartido/pipes/formato';
 import {
   Bolsillo,
   PresupuestoService,
@@ -59,7 +59,7 @@ const aFila = (b: Bolsillo): Fila => ({
  */
 @Component({
   selector: 'app-bolsillos-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosPipe],
+  imports: [FormsModule, EntradaMoneda, PesosExactosPipe],
   templateUrl: './bolsillos-presupuesto.html',
   styleUrl: './bolsillos-presupuesto.css',
 })

@@ -191,10 +191,10 @@ describe('PanelPresupuesto', () => {
   it('bolsillos: muestra lo que se sumó anoche y lo que se suma esta noche', async () => {
     const { html } = await crear();
     const total = html.querySelector('.total')!.textContent!;
-    expect(total).toContain('Anoche se sumaron +$248');
+    expect(total).toContain('Anoche se sumaron +$247,50');
     expect(total).toContain('Esta noche se suman');
     const filas = html.querySelectorAll('.bolsillo');
-    expect(filas[0].textContent).toContain('Anoche se sumaron +$248');
+    expect(filas[0].textContent).toContain('Anoche se sumaron +$247,50');
     expect(filas[0].textContent).toContain('en total +$4.950');
     expect(filas[1].textContent).toContain(
       'El interés de hoy se suma esta noche',

@@ -3,24 +3,25 @@
   <div class="total">
     <div class="total-dato">
       <h2 id="tituloBolsillos" class="total-etq">Tienes en tus bolsillos</h2>
-      <span class="cifra total-valor">{{ total().saldo | pesos }}</span>
+      <span class="cifra total-valor">{{ total().saldo | pesosExactos }}</span>
       @if (total().anoche >= 1) {
         <span class="total-nota"
-          >Anoche se sumaron +{{ total().anoche | pesos }} de intereses</span
+          >Anoche se sumaron +{{ total().anoche | pesosExactos }} de
+          intereses</span
         >
       } @else if (total().rentado >= 1) {
         <span class="total-nota"
-          >+{{ total().rentado | pesos }} de intereses sumados desde que los
-          anotaste</span
+          >+{{ total().rentado | pesosExactos }} de intereses sumados desde que
+          los anotaste</span
         >
       }
     </div>
     <div class="total-dato">
       <span class="total-etq">Esta noche se suman</span>
-      <span class="cifra total-valor">+{{ total().alDia | pesos }}</span>
+      <span class="cifra total-valor">+{{ total().alDia | pesosExactos }}</span>
       <span class="total-nota"
-        >≈ {{ total().alMes | pesos }} al mes. El interés de cada día se suma al
-        saldo a la medianoche.</span
+        >≈ {{ total().alMes | pesosExactos }} al mes. El interés de cada día se
+        suma al saldo a la medianoche.</span
       >
     </div>
   </div>
@@ -75,7 +76,7 @@
             </div>
             <div class="b-renta">
               <span class="etq-dato">Esta noche</span>
-              <span class="cifra">+{{ c.alDia | pesos }}</span>
+              <span class="cifra">+{{ c.alDia | pesosExactos }}</span>
             </div>
             <button
               class="b-borrar"
@@ -101,12 +102,14 @@
                 }
                 @default {
                   @if (c.anoche > 0) {
-                    Anoche se sumaron +{{ c.anoche | pesos }}
+                    Anoche se sumaron +{{ c.anoche | pesosExactos }}
                     @if (c.fila.rentado > c.anoche) {
-                      · en total +{{ c.fila.rentado | pesos }}
+                      · en total +{{ c.fila.rentado | pesosExactos }}
                     }
                   } @else if (c.fila.rentado > 0) {
-                    En total se le han sumado +{{ c.fila.rentado | pesos }}
+                    En total se le han sumado +{{
+                      c.fila.rentado | pesosExactos
+                    }}
                   } @else if (c.tasa > 0 && c.saldo > 0) {
                     El interés de hoy se suma esta noche
                   }

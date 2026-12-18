@@ -186,7 +186,10 @@
                 {{ texto(tipos, item.r.tipo) }} ·
                 {{ texto(frecuencias, item.r.frecuencia) }}
                 @if (item.r.monto) {
-                  · <strong class="cifra">{{ item.r.monto | pesos }}</strong>
+                  ·
+                  <strong class="cifra">{{
+                    item.r.monto | pesosExactos
+                  }}</strong>
                 }
               </p>
               <p class="nota">

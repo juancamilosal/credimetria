@@ -57,21 +57,21 @@
     <section class="resumen" aria-label="Resumen del mes">
       <div class="dato">
         <span class="etq-dato">Empezaste con</span>
-        <span class="cifra">{{ resumen().saldoInicial | pesos }}</span>
+        <span class="cifra">{{ resumen().saldoInicial | pesosExactos }}</span>
       </div>
       <div class="dato entra">
         <span class="etq-dato">Entró</span>
-        <span class="cifra">+{{ resumen().ingresos | pesos }}</span>
+        <span class="cifra">+{{ resumen().ingresos | pesosExactos }}</span>
       </div>
       <div class="dato sale">
         <span class="etq-dato">Salió</span>
-        <span class="cifra">−{{ resumen().retiros | pesos }}</span>
+        <span class="cifra">−{{ resumen().retiros | pesosExactos }}</span>
       </div>
       <div class="dato final">
         <span class="etq-dato">{{
           esMesActual() ? "Tienes" : "Terminaste con"
         }}</span>
-        <span class="cifra">{{ resumen().saldoFinal | pesos }}</span>
+        <span class="cifra">{{ resumen().saldoFinal | pesosExactos }}</span>
       </div>
     </section>
 
@@ -222,7 +222,7 @@
                       class="mov-monto cifra"
                       [class.ingreso]="m.tipo === 'ingreso'"
                       >{{ m.tipo === "ingreso" ? "+" : "−"
-                      }}{{ m.monto | pesos }}</span
+                      }}{{ m.monto | pesosExactos }}</span
                     >
                     <button
                       class="borrar"
@@ -241,7 +241,7 @@
             }
             <footer class="dia-saldo">
               <span class="muted">Saldo al cerrar el día</span>
-              <span class="cifra">{{ d.saldo | pesos }}</span>
+              <span class="cifra">{{ d.saldo | pesosExactos }}</span>
             </footer>
           </article>
         } @empty {

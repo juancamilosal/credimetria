@@ -4,7 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosPipe, formatoPesos } from '../../../compartido/pipes/formato';
+import {
+  PesosExactosPipe,
+  formatoPesosExactos,
+} from '../../../compartido/pipes/formato';
 import {
   OpcionSelector,
   Selector,
@@ -56,7 +59,7 @@ const ERRORES: Record<string, string> = {
     NgTemplateOutlet,
     RouterLink,
     EntradaMoneda,
-    PesosPipe,
+    PesosExactosPipe,
     NavPresupuesto,
     Selector,
   ],
@@ -327,7 +330,7 @@ export class PresupuestoMensual implements OnInit {
     const si = await this.dialogo.confirmar({
       titulo: `¿Borrar "${p.concepto}"?`,
       mensaje:
-        `Sale de tu presupuesto mensual (${formatoPesos(p.monto)}).` +
+        `Sale de tu presupuesto mensual (${formatoPesosExactos(p.monto)}).` +
         (p.recordar ? ' También se borra su recordatorio de pago.' : ''),
       aceptar: 'Borrar',
       peligro: true,

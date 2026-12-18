@@ -24,18 +24,21 @@
       <div class="cifras">
         <div class="b-dato">
           <span class="b-etq">Te entra al mes</span>
-          <span class="cifra b-valor">{{ totales().entra | pesos }}</span>
+          <span class="cifra b-valor">{{
+            totales().entra | pesosExactos
+          }}</span>
         </div>
         <div class="b-dato">
           <span class="b-etq">Tus obligaciones</span>
-          <span class="cifra b-valor">{{ totales().sale | pesos }}</span>
+          <span class="cifra b-valor">{{ totales().sale | pesosExactos }}</span>
         </div>
         <div class="b-dato" [class.rojo]="totales().queda < 0">
           <span class="b-etq">{{
             totales().queda < 0 ? "Te falta" : "Te queda libre"
           }}</span>
           <span class="cifra b-valor">{{
-            (totales().queda < 0 ? -totales().queda : totales().queda) | pesos
+            (totales().queda < 0 ? -totales().queda : totales().queda)
+              | pesosExactos
           }}</span>
         </div>
       </div>
@@ -81,7 +84,7 @@
                   p.dia === hoyDia ? "Hoy" : "Día " + p.dia
                 }}</span>
                 <span class="prox-concepto">{{ p.concepto }}</span>
-                <span class="cifra">{{ p.monto | pesos }}</span>
+                <span class="cifra">{{ p.monto | pesosExactos }}</span>
               </li>
             }
           </ul>
@@ -266,9 +269,11 @@
             <div>
               <h2 id="tituloIngresos">Lo que te entra</h2>
               <span class="muted grupo-total"
-                ><span class="cifra">{{ totales().entra | pesos }}</span> al mes
+                ><span class="cifra">{{ totales().entra | pesosExactos }}</span>
+                al mes
                 @if (totales().entraFuera) {
-                  · {{ totales().entraFuera | pesos }} sin tener en cuenta
+                  · {{ totales().entraFuera | pesosExactos }} sin tener en
+                  cuenta
                 }
               </span>
             </div>
@@ -292,12 +297,13 @@
             <div>
               <h2 id="tituloEgresos">Tus obligaciones</h2>
               <span class="muted grupo-total"
-                ><span class="cifra">{{ totales().sale | pesos }}</span> al mes
+                ><span class="cifra">{{ totales().sale | pesosExactos }}</span>
+                al mes
                 @if (totales().conRecordatorio) {
                   · {{ totales().conRecordatorio }} con recordatorio
                 }
                 @if (totales().saleFuera) {
-                  · {{ totales().saleFuera | pesos }} sin tener en cuenta
+                  · {{ totales().saleFuera | pesosExactos }} sin tener en cuenta
                 }
               </span>
             </div>
@@ -370,7 +376,7 @@
       </label>
     </div>
     <div class="p-lado">
-      <span class="cifra p-monto">{{ p.monto | pesos }}</span>
+      <span class="cifra p-monto">{{ p.monto | pesosExactos }}</span>
       <div class="p-acciones">
         <button class="btn-texto" type="button" (click)="editar(p)">
           Cambiar

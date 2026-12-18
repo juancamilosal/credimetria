@@ -11,6 +11,23 @@ export function formatoPesos(valor: number): string {
   return '$' + PESOS.format(Math.round(valor));
 }
 
+const CENTAVOS = new Intl.NumberFormat('es-CO', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * Con centavos solo si los hay: 1285460.86 → "$1.285.460,86";
+ * 1285461 → "$1.285.461". Para Mi presupuesto, donde la persona escribe
+ * valores exactos.
+ */
+export function formatoPesosExactos(valor: number): string {
+  const centavos = Math.round(valor * 100) / 100;
+  if (Number.isInteger(centavos)) return '$' + PESOS.format(centavos);
+  const signo = centavos < 0 ? '-' : '';
+  return signo + '$' + CENTAVOS.format(Math.abs(centavos));
+}
+
 /** 21.48 → "21,48 %"; sin dato → "—". */
 export function formatoTasa(valor: number | null | undefined): string {
   return valor == null ? '—' : DECIMAL.format(valor) + ' %';
@@ -35,5 +52,12 @@ export class TasaPipe implements PipeTransform {
 export class PuntosPipe implements PipeTransform {
   transform(valor: number): string {
     return (valor >= 0 ? '+' : '−') + DECIMAL.format(Math.abs(valor)) + ' pts';
+  }
+}
+
+@Pipe({ name: 'pesosExactos' })
+export class PesosExactosPipe implements PipeTransform {
+  transform(valor: number): string {
+    return formatoPesosExactos(valor);
   }
 }

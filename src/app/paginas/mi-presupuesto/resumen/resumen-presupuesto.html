@@ -41,13 +41,17 @@
         <span class="kpi-etq"
           ><span class="punto ingreso" aria-hidden="true"></span>Entró</span
         >
-        <span class="cifra kpi-valor">{{ delMes().ingresos | pesos }}</span>
+        <span class="cifra kpi-valor">{{
+          delMes().ingresos | pesosExactos
+        }}</span>
       </div>
       <div class="kpi">
         <span class="kpi-etq"
           ><span class="punto gasto" aria-hidden="true"></span>Gastaste</span
         >
-        <span class="cifra kpi-valor">{{ delMes().gastos | pesos }}</span>
+        <span class="cifra kpi-valor">{{
+          delMes().gastos | pesosExactos
+        }}</span>
         @if (cambioGastos(); as c) {
           <span class="kpi-nota">
             {{ c > 0 ? "▲" : "▼" }} {{ (c < 0 ? -c : c) | number: "1.0-0" }} %
@@ -61,7 +65,7 @@
           >{{ delMes().balance < 0 ? "−" : "+"
           }}{{
             (delMes().balance < 0 ? -delMes().balance : delMes().balance)
-              | pesos
+              | pesosExactos
           }}</span
         >
       </div>
@@ -139,9 +143,9 @@
                       ' ' +
                       t.anio +
                       ': ingresos ' +
-                      (t.ingresos | pesos) +
+                      (t.ingresos | pesosExactos) +
                       ', gastos ' +
-                      (t.gastos | pesos)
+                      (t.gastos | pesosExactos)
                     "
                     (click)="elegir(t.anio, t.mes)"
                   >
@@ -159,11 +163,13 @@
                       <strong>{{ meses[t.mes - 1] }} {{ t.anio }}</strong>
                       <span
                         ><span class="punto ingreso"></span>Ingresos
-                        <b class="cifra">{{ t.ingresos | pesos }}</b></span
+                        <b class="cifra">{{
+                          t.ingresos | pesosExactos
+                        }}</b></span
                       >
                       <span
                         ><span class="punto gasto"></span>Gastos
-                        <b class="cifra">{{ t.gastos | pesos }}</b></span
+                        <b class="cifra">{{ t.gastos | pesosExactos }}</b></span
                       >
                     </span>
                   </button>
@@ -195,15 +201,15 @@
                   @for (t of seisMeses(); track t.anio * 100 + t.mes) {
                     <tr>
                       <th scope="row">{{ meses[t.mes - 1] }} {{ t.anio }}</th>
-                      <td class="cifra">{{ t.ingresos | pesos }}</td>
-                      <td class="cifra">{{ t.gastos | pesos }}</td>
+                      <td class="cifra">{{ t.ingresos | pesosExactos }}</td>
+                      <td class="cifra">{{ t.gastos | pesosExactos }}</td>
                       <td class="cifra">
                         {{ t.ingresos - t.gastos < 0 ? "−" : ""
                         }}{{
                           (t.ingresos - t.gastos < 0
                             ? t.gastos - t.ingresos
                             : t.ingresos - t.gastos
-                          ) | pesos
+                          ) | pesosExactos
                         }}
                       </td>
                     </tr>
@@ -239,7 +245,7 @@
                   <div class="c-fila">
                     <span class="c-nombre">{{ c.concepto }}</span>
                     <span class="c-valor"
-                      ><span class="cifra">{{ c.monto | pesos }}</span>
+                      ><span class="cifra">{{ c.monto | pesosExactos }}</span>
                       <span class="c-pct"
                         >{{ c.porcentaje | number: "1.0-0" }} %</span
                       ></span
@@ -296,9 +302,9 @@
                   >{{ fila.nombre }}</span
                 >
                 <span class="c-valor">
-                  <span class="cifra">{{ fila.d.real | pesos }}</span>
+                  <span class="cifra">{{ fila.d.real | pesosExactos }}</span>
                   <span class="c-pct"
-                    >de {{ fila.d.presupuesto | pesos }}
+                    >de {{ fila.d.presupuesto | pesosExactos }}
                     @if (fila.d.porcentaje !== null) {
                       · {{ fila.d.porcentaje | number: "1.0-0" }} %
                     }
@@ -326,8 +332,8 @@
             ) {
               <strong
                 >Este mes gastaste
-                {{ f.gastos.real - f.gastos.presupuesto | pesos }} más de lo
-                presupuestado.</strong
+                {{ f.gastos.real - f.gastos.presupuesto | pesosExactos }} más de
+                lo presupuestado.</strong
               >
             }
           </p>
