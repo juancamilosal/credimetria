@@ -632,7 +632,7 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   real" el detalle baja debajo del valor.
 - **Movimientos en celular** (≤ 700 px; en computador no cambia): lo
   primero son el mes, una línea con "Tienes $X" y los días con sus
-  movimientos. Para anotar hay un botón fijo "+ Anotar" abajo a la derecha
+  movimientos (retiros en rojo, ingresos en verde). Para anotar hay un botón fijo "+ Anotar" abajo a la derecha
   que abre el formulario como una hoja desde abajo (se cierra con la ×,
   tocando afuera, con Escape o al anotar). Después van las tarjetas del mes
   y al final los bolsillos: el total siempre se ve y la lista se despliega

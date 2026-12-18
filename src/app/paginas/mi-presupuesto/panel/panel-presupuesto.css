@@ -268,10 +268,12 @@ h3 {
   overflow-wrap: break-word;
 }
 
+/* Retiros en rojo; los ingresos van en verde (.ingreso) */
 .mov-monto {
   margin-left: auto;
   font-weight: 700;
   white-space: nowrap;
+  color: var(--cm-error);
 }
 
 .mov-monto.ingreso {
