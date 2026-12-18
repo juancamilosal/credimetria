@@ -170,7 +170,8 @@ export class PresupuestoMensual implements OnInit {
       concepto: '',
       monto: '',
       dia: '',
-      recordar: tipo === 'egreso',
+      // Sin marcar: el recordatorio se pide a propósito.
+      recordar: false,
       diasAntes: 3,
       excluida: false,
     };

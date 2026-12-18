@@ -580,7 +580,7 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   recordatorios), cada una con concepto, valor y día del mes. Arriba, lo que
   entra, las obligaciones, lo que queda libre, qué parte se llevan las
   obligaciones y lo que falta pagar este mes. Una obligación con "Recordarme
-  pagar por correo" tiene un recordatorio mensual que el servidor crea y
+  pagar por correo" (empieza sin marcar) tiene un recordatorio mensual que el servidor crea y
   mantiene igual (`sincronizarRecordatorio`; necesita el día): si se cambia
   la obligación, cambia el recordatorio, y si se borra, se borra también.
   Cada ingreso u obligación tiene la casilla "No tener en cuenta" (campo

@@ -83,6 +83,13 @@ describe('PresupuestoMensual', () => {
     input('#pmMonto').value = '950.000';
     input('#pmMonto').dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    const recordar = el.querySelector<HTMLInputElement>(
+      '.recordar input[type=checkbox]',
+    )!;
+    // Empieza sin marcar: el recordatorio se pide a propósito.
+    expect(recordar.checked).toBeFalse();
+    recordar.click();
+    fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('form button[type=submit]')!.click();
     fixture.detectChanges();
     expect(el.textContent).toContain('Elige el día para poder recordarte');
@@ -137,5 +144,31 @@ describe('PresupuestoMensual', () => {
         excluida: true,
       }),
     });
+  });
+
+  it('después de agregar, "Recordarme pagar" queda sin marcar', async () => {
+    const { fixture, el, http } = await crear();
+    const input = (id: string) => el.querySelector<HTMLInputElement>(id)!;
+    input('#pmConcepto').value = 'Gimnasio';
+    input('#pmConcepto').dispatchEvent(new Event('input'));
+    input('#pmMonto').value = '120.000';
+    input('#pmMonto').dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('form button[type=submit]')!.click();
+    const pedido = http.expectOne(
+      (r) => r.method === 'POST' && r.url.endsWith('/partidas'),
+    );
+    expect(pedido.request.body.recordar).toBeFalse();
+    pedido.flush({
+      partida: partida({ id: 'e9', concepto: 'Gimnasio', monto: 120_000 }),
+    });
+    await new Promise((r) => setTimeout(r));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(
+      el.querySelector<HTMLInputElement>('.recordar input[type=checkbox]')!
+        .checked,
+    ).toBeFalse();
   });
 });
