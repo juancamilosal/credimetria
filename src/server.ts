@@ -90,6 +90,14 @@ app.use(
     maxAge: '1y',
     index: false,
     redirect: false,
+    // El manifiesto y el service worker de la app cambian sin cambiar de
+    // nombre: siempre se revisan.
+    setHeaders: (res, ruta) => {
+      if (/\.webmanifest$|sw-presupuesto\.js$/.test(ruta))
+        res.setHeader('Cache-Control', 'no-cache');
+      if (ruta.endsWith('.webmanifest'))
+        res.setHeader('Content-Type', 'application/manifest+json');
+    },
   }),
 );
 

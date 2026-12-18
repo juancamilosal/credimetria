@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { InstalarAppService } from '../../../core/servicios/instalar-app.service';
 import {
   PresupuestoService,
   codigoError,
@@ -23,6 +24,9 @@ const MENSAJES: Record<string, string> = {
 export class EntrarPresupuesto implements OnInit {
   private readonly router = inject(Router);
   private readonly presupuesto = inject(PresupuestoService);
+  protected readonly app = inject(InstalarAppService);
+  /** Mostrar los pasos para instalar a mano. */
+  protected readonly verPasos = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
     correo: ['', [Validators.required, Validators.email]],
     clave: ['', Validators.required],
@@ -39,6 +43,10 @@ export class EntrarPresupuesto implements OnInit {
     if (typeof window === 'undefined') return;
     const cuenta = await this.presupuesto.yo().catch(() => null);
     if (cuenta) void this.router.navigate(['/mi-presupuesto/panel']);
+  }
+
+  protected async instalar(): Promise<void> {
+    if (!(await this.app.instalar())) this.verPasos.set(false);
   }
 
   protected invalido(campo: 'correo' | 'clave'): boolean {

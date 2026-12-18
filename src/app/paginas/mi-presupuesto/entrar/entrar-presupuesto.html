@@ -1,4 +1,10 @@
-<div class="wrap pagina">
+<div class="wrap pagina" [class.en-app]="app.enApp()">
+  @if (app.enApp()) {
+    <header class="cabeza-app">
+      <img src="icono-192.png" alt="" width="64" height="64" />
+      <h1>Mi presupuesto</h1>
+    </header>
+  }
   <div class="rejilla">
     <section class="presenta" aria-labelledby="tituloPresupuesto">
       <span class="etq etq-marca">Gratis</span>
@@ -35,78 +41,169 @@
       </ul>
     </section>
 
-    <form
-      class="caja"
-      [formGroup]="form"
-      (ngSubmit)="entrar()"
-      novalidate
-      aria-labelledby="tituloEntrarP"
-    >
-      <h2 id="tituloEntrarP">Entra a tu presupuesto</h2>
-
-      <div class="campo">
-        <label for="mpCorreo">Correo</label>
-        <input
-          id="mpCorreo"
-          type="email"
-          formControlName="correo"
-          autocomplete="username"
-          placeholder="tu@correo.com"
-          [attr.aria-invalid]="invalido('correo')"
-        />
-        @if (invalido("correo")) {
-          <span class="error">Escribe un correo válido.</span>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="mpClave">Contraseña</label>
-        <input
-          id="mpClave"
-          type="password"
-          formControlName="clave"
-          autocomplete="current-password"
-          [attr.aria-invalid]="invalido('clave')"
-        />
-        @if (invalido("clave")) {
-          <span class="error">Escribe tu contraseña.</span>
-        }
-      </div>
-
-      <a class="olvide" routerLink="/mi-presupuesto/olvide"
-        >¿Olvidaste tu contraseña?</a
+    <div class="lado">
+      <form
+        class="caja"
+        [formGroup]="form"
+        (ngSubmit)="entrar()"
+        novalidate
+        aria-labelledby="tituloEntrarP"
       >
+        <h2 id="tituloEntrarP">Entra a tu presupuesto</h2>
 
-      @if (error(); as e) {
-        <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
-      }
-      @if (pendiente()) {
-        <div class="mp-aviso" role="alert">
-          @if (reenviado()) {
-            <p>
-              Te volvimos a mandar el enlace. Revisa tu correo (también en no
-              deseado o promociones).
-            </p>
-          } @else {
-            <p>
-              Todavía no has confirmado tu correo. Abre el enlace que te
-              mandamos al registrarte.
-            </p>
-            <button class="btn-texto" type="button" (click)="reenviar()">
-              Mandarme el enlace otra vez
-            </button>
+        <div class="campo">
+          <label for="mpCorreo">Correo</label>
+          <input
+            id="mpCorreo"
+            type="email"
+            formControlName="correo"
+            autocomplete="username"
+            placeholder="tu@correo.com"
+            [attr.aria-invalid]="invalido('correo')"
+          />
+          @if (invalido("correo")) {
+            <span class="error">Escribe un correo válido.</span>
           }
         </div>
+
+        <div class="campo">
+          <label for="mpClave">Contraseña</label>
+          <input
+            id="mpClave"
+            type="password"
+            formControlName="clave"
+            autocomplete="current-password"
+            [attr.aria-invalid]="invalido('clave')"
+          />
+          @if (invalido("clave")) {
+            <span class="error">Escribe tu contraseña.</span>
+          }
+        </div>
+
+        <a class="olvide" routerLink="/mi-presupuesto/olvide"
+          >¿Olvidaste tu contraseña?</a
+        >
+
+        @if (error(); as e) {
+          <p class="mp-aviso mp-aviso-error" role="alert">{{ e }}</p>
+        }
+        @if (pendiente()) {
+          <div class="mp-aviso" role="alert">
+            @if (reenviado()) {
+              <p>
+                Te volvimos a mandar el enlace. Revisa tu correo (también en no
+                deseado o promociones).
+              </p>
+            } @else {
+              <p>
+                Todavía no has confirmado tu correo. Abre el enlace que te
+                mandamos al registrarte.
+              </p>
+              <button class="btn-texto" type="button" (click)="reenviar()">
+                Mandarme el enlace otra vez
+              </button>
+            }
+          </div>
+        }
+
+        <button class="btn btn-principal" type="submit" [disabled]="enviando()">
+          {{ enviando() ? "Entrando…" : "Entrar" }}
+        </button>
+
+        <p class="registro">
+          ¿No tienes cuenta?
+          <a routerLink="/mi-presupuesto/registro">Regístrate gratis</a>
+        </p>
+      </form>
+
+      @if (!app.enApp()) {
+        <!-- Instalar la app -->
+        <section class="instalar" aria-labelledby="tituloInstalar">
+          <div class="instalar-icono" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="26"
+              height="26"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="6" y="2" width="12" height="20" rx="2.5" />
+              <path d="M12 7v7m-3-3 3 3 3-3M10 18h4" />
+            </svg>
+          </div>
+          <div class="instalar-texto">
+            <h2 id="tituloInstalar">Instala la app</h2>
+            @if (app.instalada()) {
+              <p class="instalar-ok" role="status">
+                ¡Listo! Ábrela desde tu pantalla de inicio o tus aplicaciones y
+                entra con tu correo.
+              </p>
+            } @else {
+              <p class="muted">
+                Ten Mi presupuesto en tu celular o computador como una app: se
+                abre directo aquí, para entrar con tu correo. Gratis y sin
+                tiendas.
+              </p>
+              @if (app.disponible()) {
+                <button
+                  class="btn btn-principal"
+                  type="button"
+                  (click)="instalar()"
+                >
+                  Instalar Mi presupuesto
+                </button>
+              } @else if (app.ios()) {
+                <ol class="pasos">
+                  <li>Abre esta página en <strong>Safari</strong>.</li>
+                  <li>
+                    Toca <strong>Compartir</strong>
+                    <svg
+                      class="compartir"
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"
+                      />
+                    </svg>
+                    y luego <strong>Agregar a inicio</strong>.
+                  </li>
+                </ol>
+              } @else if (verPasos()) {
+                <ol class="pasos">
+                  <li>
+                    En <strong>Chrome o Edge</strong>: abre el menú (⋮) y elige
+                    <strong>Instalar app</strong> o
+                    <strong>Agregar a la pantalla principal</strong>.
+                  </li>
+                  <li>
+                    En el computador también sale un ícono de instalar al final
+                    de la barra de direcciones.
+                  </li>
+                </ol>
+              } @else {
+                <button
+                  class="btn btn-borde"
+                  type="button"
+                  (click)="verPasos.set(true)"
+                >
+                  ¿Cómo la instalo?
+                </button>
+              }
+            }
+          </div>
+        </section>
       }
-
-      <button class="btn btn-principal" type="submit" [disabled]="enviando()">
-        {{ enviando() ? "Entrando…" : "Entrar" }}
-      </button>
-
-      <p class="registro">
-        ¿No tienes cuenta?
-        <a routerLink="/mi-presupuesto/registro">Regístrate gratis</a>
-      </p>
-    </form>
+    </div>
   </div>
 </div>

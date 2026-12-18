@@ -91,3 +91,94 @@ h2 {
   font-size: 14px;
   margin-top: -8px;
 }
+
+/* Instalar la app */
+.instalar {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 18px 20px;
+  background: var(--cm-blanco);
+  border: 1px solid var(--cm-linea);
+  border-radius: var(--cm-r-bloque);
+}
+
+.instalar-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--cm-marca-100);
+  color: var(--cm-marca-700);
+}
+
+.instalar-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.instalar h2 {
+  font-size: 18px;
+}
+
+.instalar p {
+  margin: 0;
+}
+
+.instalar-ok {
+  color: var(--cm-ahorro-700);
+  font-weight: 600;
+}
+
+.pasos {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.compartir {
+  vertical-align: -2px;
+  color: var(--cm-enlace);
+}
+
+/* Abierta como app: solo el ingreso, centrado */
+.cabeza-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.cabeza-app h1 {
+  font-size: 28px;
+}
+
+.cabeza-app p {
+  margin: 0;
+}
+
+.en-app .presenta {
+  display: none;
+}
+
+.en-app .rejilla {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+
+.lado {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}

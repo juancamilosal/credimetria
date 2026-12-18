@@ -602,6 +602,21 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   cada hora (y al minuto de arrancar) y manda los correos entre 7 a. m. y
   9 p. m. hora de Colombia; `avisado_para` y `avisado_dia_para` evitan
   repetir el aviso del mismo pago.
+- **App instalable (PWA)** (18 dic 2026): en el ingreso (`/mi-presupuesto`),
+  debajo de la caja para entrar, está "Instala la app". En Chrome, Edge o
+  Samsung Internet sale el botón "Instalar Mi presupuesto" (el aviso
+  `beforeinstallprompt` se guarda en `core/servicios/instalar-app.service.ts`);
+  en iPhone explica Compartir › Agregar a inicio, y en los demás "¿Cómo la
+  instalo?". La app usa `public/presupuesto.webmanifest` (id y alcance
+  `/mi-presupuesto`, abre en `/mi-presupuesto?app=1`, ícono con fondo para
+  Android en `icono-maskable-*.png` y accesos directos a Movimientos, Resumen,
+  Mensual y Recordatorios); el servicio cambia el `<link rel="manifest">`
+  solo en las páginas de Mi presupuesto (el resto del sitio sigue con
+  `site.webmanifest`) y registra `public/sw-presupuesto.js`, que no guarda
+  datos: solo muestra "No hay conexión" si no hay internet. Abierta como app
+  se ve solo el ingreso (sin el texto de presentación) y sin el menú ni el pie
+  del sitio (clase `modo-app` en `<html>`). El servidor manda esos dos
+  archivos con `Cache-Control: no-cache` (`src/server.ts`).
 - **Centavos:** en Mi presupuesto los valores se muestran con centavos
   cuando los tienen (`formatoPesosExactos` y el pipe `pesosExactos` en
   `compartido/pipes/formato.ts`: $1.285.460,86, y $1.285.461 si no hay

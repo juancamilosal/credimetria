@@ -1,0 +1,63 @@
+{
+  "id": "/mi-presupuesto",
+  "name": "Mi presupuesto · Credimetría",
+  "short_name": "Mi presupuesto",
+  "description": "Tus movimientos, bolsillos con su rendimiento diario, presupuesto mensual y recordatorios de pago.",
+  "start_url": "/mi-presupuesto?app=1",
+  "scope": "/mi-presupuesto",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f7fa",
+  "theme_color": "#0B4F8C",
+  "lang": "es-CO",
+  "dir": "ltr",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icono-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Movimientos",
+      "url": "/mi-presupuesto/panel",
+      "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Resumen",
+      "url": "/mi-presupuesto/resumen",
+      "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Presupuesto mensual",
+      "url": "/mi-presupuesto/mensual",
+      "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Recordatorios",
+      "url": "/mi-presupuesto/recordatorios",
+      "icons": [{ "src": "/icono-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
