@@ -217,13 +217,15 @@
                     >
                       {{ m.tipo === "ingreso" ? "+" : "−" }}
                     </span>
-                    <span class="mov-concepto">{{ m.concepto }}</span>
-                    <span
-                      class="mov-monto cifra"
-                      [class.ingreso]="m.tipo === 'ingreso'"
-                      >{{ m.tipo === "ingreso" ? "+" : "−"
-                      }}{{ m.monto | pesosExactos }}</span
-                    >
+                    <span class="mov-texto">
+                      <span class="mov-concepto">{{ m.concepto }}</span>
+                      <span
+                        class="mov-monto cifra"
+                        [class.ingreso]="m.tipo === 'ingreso'"
+                        >{{ m.tipo === "ingreso" ? "+" : "−"
+                        }}{{ m.monto | pesosExactos }}</span
+                      >
+                    </span>
                     <button
                       class="borrar"
                       type="button"

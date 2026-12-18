@@ -622,6 +622,14 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   `compartido/pipes/formato.ts`: $1.285.460,86, y $1.285.461 si no hay
   centavos); el servidor los guarda con 2 decimales. El resto del sitio sigue
   redondeando al peso (`pesos`).
+- **Celular:** las cifras nunca se parten en dos líneas ni se salen de su
+  recuadro. Las tarjetas del resumen del mes, los KPI del Resumen y el total
+  de los bolsillos achican la letra con el ancho de la tarjeta
+  (`container-type: inline-size` y `font-size` en `cqi`), y por debajo de
+  360 px van una por fila. En cada movimiento, si el concepto y el valor no
+  caben juntos, el valor baja a su propia línea (`.mov-texto`); en los
+  bolsillos el saldo y la tasa van a lo ancho, y en "Tu presupuesto vs. lo
+  real" el detalle baja debajo del valor.
 - **Listas:** las de concepto, tipo, "Se repite" y "Avisarme" usan
   `compartido/selector/` (`app-selector`) en lugar del select del navegador:
   mismo estilo en claro y oscuro, y se maneja con el teclado (flechas, Inicio,

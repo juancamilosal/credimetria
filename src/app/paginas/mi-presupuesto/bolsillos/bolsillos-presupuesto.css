@@ -35,6 +35,7 @@ p {
 .total-valor {
   font-size: clamp(24px, 3.4vw, 32px);
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .total-nota {
@@ -102,6 +103,7 @@ p {
 
 .b-renta .cifra {
   font-weight: 800;
+  white-space: nowrap;
   color: var(--cm-ahorro-700);
 }
 
@@ -210,5 +212,21 @@ p {
     grid-template-columns: 1fr;
     gap: 14px;
     padding: 18px;
+  }
+
+  /* El total se achica con el ancho para caber en una línea */
+  .total-dato {
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  .total-valor {
+    font-size: clamp(16px, 10.5cqi, 32px);
+  }
+
+  /* Saldo a lo ancho para que se vea completo; la tasa debajo */
+  .b-saldo,
+  .b-tasa {
+    grid-column: 1 / 3;
   }
 }

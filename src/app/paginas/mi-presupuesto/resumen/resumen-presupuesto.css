@@ -75,6 +75,9 @@ p {
   border: 1px solid var(--cm-linea);
   border-radius: var(--cm-r-tarjeta);
   padding: 14px 16px;
+  min-width: 0;
+  /* La cifra se achica con el ancho de la tarjeta para caber en una línea */
+  container-type: inline-size;
 }
 
 .kpi-etq {
@@ -85,8 +88,9 @@ p {
 }
 
 .kpi-valor {
-  font-size: clamp(20px, 2.6vw, 26px);
+  font-size: clamp(12px, 9.5cqi, 26px);
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .kpi-valor.negativo {
@@ -331,6 +335,7 @@ p {
 
 .c-fila {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
@@ -349,8 +354,11 @@ p {
 
 .c-valor {
   display: inline-flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px;
   align-items: baseline;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -452,5 +460,12 @@ p {
 
   .barras {
     grid-template-rows: 180px auto;
+  }
+}
+
+/* Pantallas muy angostas: una tarjeta por fila para que la cifra quepa */
+@media (max-width: 360px) {
+  .kpis {
+    grid-template-columns: 1fr;
   }
 }
