@@ -718,6 +718,32 @@ describe('PanelPresupuesto', () => {
     expect(html.textContent).toContain('Al bolsillo Cajita');
   });
 
+  it('la tarjeta Todas suma las cuentas y los bolsillos', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+    ];
+    const { fixture, html } = await crear(cuentas);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const todas = html.querySelector('.tc')!;
+    expect(todas.textContent).toContain('1 cuenta + 2 bolsillos');
+    expect(todas.querySelector('.tc-saldo')!.textContent).toContain(
+      '$6.100.000',
+    );
+    expect(
+      [...todas.querySelectorAll('.tc-desglose')].map((x) =>
+        x.textContent!.trim(),
+      ),
+    ).toEqual(['Cuentas $100.000', 'Bolsillos $6.000.000']);
+  });
+
   it('traslado: no pasa más de lo que tiene la cuenta', async () => {
     const cuentas = [
       {

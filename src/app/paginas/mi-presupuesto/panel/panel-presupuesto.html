@@ -35,14 +35,18 @@
           (click)="filtroCuenta.set('')"
         >
           <span class="tc-nombre">Todas</span>
-          <span class="tc-sub"
-            >{{ cuentas().length }} cuenta{{
-              cuentas().length === 1 ? "" : "s"
-            }}</span
-          >
-          <span class="cifra tc-saldo" [class.negativo]="totalCuentas() < 0">{{
-            totalCuentas() | pesosExactos
+          <span class="tc-sub">{{ subTodas() }}</span>
+          <span class="cifra tc-saldo" [class.negativo]="totalTodo() < 0">{{
+            totalTodo() | pesosExactos
           }}</span>
+          @if (listaBolsillos().length) {
+            <span class="tc-desglose"
+              >Cuentas {{ totalCuentas() | pesosExactos }}</span
+            >
+            <span class="tc-desglose"
+              >Bolsillos {{ totalBolsillos() | pesosExactos }}</span
+            >
+          }
         </button>
         @for (t of tarjetasCuenta(); track t.id) {
           <button

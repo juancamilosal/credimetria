@@ -370,6 +370,16 @@ h3 {
   white-space: nowrap;
 }
 
+.tc-desglose {
+  font-size: 12px;
+  color: var(--cm-gris);
+  white-space: nowrap;
+}
+
+.tc-saldo + .tc-desglose {
+  margin-top: 2px;
+}
+
 .tc-sub {
   font-size: 12px;
   color: var(--cm-gris);

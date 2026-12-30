@@ -171,6 +171,9 @@ export class BolsillosPresupuesto implements OnInit {
     return { saldo, alDia, alMes: alDia * 30, rentado, anoche };
   });
 
+  /** Lo que hay en todos los bolsillos (para la tarjeta "Todas"). */
+  readonly saldoTotal = computed(() => this.total().saldo);
+
   /** Con saldo, hay que decir de qué cuenta sale. */
   protected readonly faltaCuenta = computed(
     () => leerMonto(this.nuevoSaldo()) > 0 && !this.nuevaCuenta(),

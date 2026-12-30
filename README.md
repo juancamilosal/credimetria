@@ -697,6 +697,12 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   "Pasar todo" (o "Todo lo de la cuenta" en "⇄ Mover plata"). De un bolsillo
   sale como mucho su saldo, como antes. Los gastos siguen pudiendo dejar
   una cuenta en negativo.
+- **"Todas" suma los bolsillos** (30 dic 2026): la tarjeta "Todas" de
+  Movimientos muestra lo de las cuentas más lo de los bolsillos (con los
+  intereses al día), dice cuántas cuentas y bolsillos hay ("3 cuentas + 2
+  bolsillos") y debajo el desglose: "Cuentas $…" y "Bolsillos $…". El
+  resumen del mes (Empezaste con, Entró, Salió, Tienes) sigue siendo solo
+  de las cuentas.
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como

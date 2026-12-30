@@ -193,6 +193,23 @@ export class PanelPresupuesto implements OnInit {
     if (d) this.monto.set(MONTO_CAMPO.format(d));
   }
 
+  /** Lo que hay en los bolsillos, con los intereses al día. */
+  protected readonly totalBolsillos = computed(
+    () => this.bolsillos()?.saldoTotal() ?? 0,
+  );
+  /** "3 cuentas + 2 bolsillos", debajo de "Todas". */
+  protected readonly subTodas = computed(() => {
+    const plural = (n: number, palabra: string) =>
+      `${n} ${palabra}${n === 1 ? '' : 's'}`;
+    const c = plural(this.cuentas().length, 'cuenta');
+    const b = this.listaBolsillos().length;
+    return b ? `${c} + ${plural(b, 'bolsillo')}` : c;
+  });
+  /** "Todas": lo de las cuentas más lo de los bolsillos. */
+  protected readonly totalTodo = computed(
+    () => this.totalCuentas() + this.totalBolsillos(),
+  );
+
   protected readonly totalCuentas = computed(() =>
     this.tarjetasCuenta().reduce((t, c) => t + c.saldo, 0),
   );
