@@ -12,7 +12,10 @@
     </div>
   } @else {
     <!-- Bolsillos: dónde está la plata, con su saldo y su tasa -->
-    <app-bolsillos-presupuesto />
+    <app-bolsillos-presupuesto
+      [cuentas]="cuentas()"
+      (traslado)="trasladoBolsillo($event)"
+    />
 
     <h2 class="titulo-movs">Tus movimientos</h2>
 
@@ -402,15 +405,17 @@
                     <span
                       class="mov-icono"
                       [class.ingreso]="m.tipo === 'ingreso'"
-                      [class.traslado]="m.tipo === 'traslado'"
+                      [class.traslado]="
+                        m.tipo === 'traslado' || esDeBolsillo(m)
+                      "
                       aria-hidden="true"
                     >
                       {{
                         m.tipo === "ingreso"
                           ? "+"
-                          : m.tipo === "traslado"
-                            ? "⇄"
-                            : "−"
+                          : m.tipo === "retiro"
+                            ? "−"
+                            : "⇄"
                       }}
                     </span>
                     <button
@@ -422,9 +427,9 @@
                         ', ' +
                         (m.tipo === 'ingreso'
                           ? 'ingreso de '
-                          : m.tipo === 'traslado'
-                            ? 'traslado de '
-                            : 'gasto de ') +
+                          : m.tipo === 'retiro'
+                            ? 'gasto de '
+                            : 'traslado de ') +
                         (m.monto | pesosExactos)
                       "
                       title="Editar"
@@ -432,14 +437,18 @@
                     >
                       <span class="mov-info">
                         <span class="mov-concepto">{{ m.concepto }}</span>
-                        @if (cuentas().length || m.tipo === "traslado") {
+                        @if (
+                          cuentas().length ||
+                          m.tipo === "traslado" ||
+                          esDeBolsillo(m)
+                        ) {
                           <span class="mov-cuenta">{{ textoCuenta(m) }}</span>
                         }
                       </span>
                       <span
                         class="mov-monto cifra"
-                        [class.ingreso]="signo(m) === '+'"
-                        [class.traslado]="signo(m) === ''"
+                        [class.ingreso]="signo(m) === '+' && !esDeBolsillo(m)"
+                        [class.traslado]="signo(m) === '' || esDeBolsillo(m)"
                         >{{ signo(m) }}{{ m.monto | pesosExactos }}</span
                       >
                     </button>

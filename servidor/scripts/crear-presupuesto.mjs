@@ -188,6 +188,8 @@ const MOVIMIENTOS = {
             ["ingreso", "Ingreso"],
             ["retiro", "Retiro o gasto"],
             ["traslado", "Traslado entre cuentas"],
+            ["a_bolsillo", "De una cuenta a un bolsillo"],
+            ["de_bolsillo", "De un bolsillo a una cuenta"],
           ]),
         },
       },
@@ -220,6 +222,18 @@ const MOVIMIENTOS = {
         display: "related-values",
         display_options: { template: "{{nombre}}" },
         note: "En un traslado, la cuenta a donde llega la plata",
+      },
+    },
+    {
+      field: "bolsillo",
+      type: "uuid",
+      schema: { is_nullable: true },
+      meta: {
+        interface: "select-dropdown-m2o",
+        special: ["m2o"],
+        display: "related-values",
+        display_options: { template: "{{nombre}}" },
+        note: "En un traslado con un bolsillo, el bolsillo de donde sale o a donde llega",
       },
     },
   ],
@@ -267,7 +281,10 @@ const CUENTAS = {
 };
 
 /** Los movimientos de una cuenta borrada quedan sin cuenta. */
-async function relacionCuenta(campo = "cuenta") {
+async function relacionCuenta(
+  campo = "cuenta",
+  coleccion = "cuentas_presupuesto",
+) {
   const ya = await api("GET", "/relations/movimientos_presupuesto").then((rs) =>
     rs.some((r) => r.field === campo),
   );
@@ -275,12 +292,10 @@ async function relacionCuenta(campo = "cuenta") {
   await api("POST", "/relations", {
     collection: "movimientos_presupuesto",
     field: campo,
-    related_collection: "cuentas_presupuesto",
+    related_collection: coleccion,
     schema: { on_delete: "SET NULL" },
   });
-  console.log(
-    `Relación movimientos_presupuesto.${campo} → cuentas_presupuesto`,
-  );
+  console.log(`Relación movimientos_presupuesto.${campo} → ${coleccion}`);
 }
 
 const BOLSILLOS = {
@@ -591,5 +606,6 @@ await crearColeccion(CUENTAS);
 await relacionUsuario("cuentas_presupuesto");
 await relacionCuenta();
 await relacionCuenta("cuenta_destino");
+await relacionCuenta("bolsillo", "bolsillos_presupuesto");
 await usuarioServidor(await politica());
 console.log("Listo.");

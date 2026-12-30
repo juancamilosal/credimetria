@@ -5,8 +5,8 @@ export interface PreguntaDialogo {
   mensaje?: string;
   /** Texto del botón que confirma. Por defecto "Aceptar". */
   aceptar?: string;
-  /** Texto del botón que cancela. Por defecto "Cancelar". */
-  cancelar?: string;
+  /** Texto del botón que cancela. Por defecto "Cancelar"; null = sin él (aviso). */
+  cancelar?: string | null;
   /** Acciones que borran algo: el botón va en rojo y lleva ícono. */
   peligro?: boolean;
 }

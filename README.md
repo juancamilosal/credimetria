@@ -662,6 +662,19 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   cuenta y suma en la otra. En la lista se ve con ⇄ y "Origen → Destino";
   filtrando por cuenta se ve con − en la de origen y + en la de destino. El
   servidor pide las dos cuentas, que sean distintas y de la persona.
+- **Mover plata entre bolsillos y cuentas** (30 dic 2026): cada bolsillo
+  tiene "⇄ Mover plata" con "Pasar a una cuenta" o "Traer de una cuenta", la
+  cuenta (o "Sin cuenta") y el valor, con "Todo el saldo" para vaciarlo.
+  `POST /api/presupuesto/bolsillos/:id/traslado` (`direccion`:
+  `de_bolsillo` o `a_bolsillo`, `monto`, `cuenta`) primero suma los
+  intereses pendientes, no deja sacar más del saldo (error `saldo`), cambia
+  el saldo del bolsillo y anota un movimiento `tipo: 'de_bolsillo'` (+) o
+  `'a_bolsillo'` (−) con el campo `bolsillo` (m2o a `bolsillos_presupuesto`,
+  SET NULL) y el concepto "Desde el bolsillo X" o "Al bolsillo X". Esos
+  movimientos cambian el saldo de la cuenta, "Tienes" y Entró/Salió del mes,
+  pero no el Resumen ni el presupuesto (no son ingreso ni gasto). En la lista
+  se ven con ⇄ en azul y "Bolsillo → Cuenta". No se editan (sale un aviso) y
+  al borrarlos el bolsillo vuelve a como estaba (si todavía existe).
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como

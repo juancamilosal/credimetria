@@ -1,4 +1,11 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
@@ -15,7 +22,8 @@ import {
   Movimiento,
   nombreCuenta,
   saldosPorCuenta,
-  TipoMovimiento,
+  TipoAnotable,
+  esDeBolsillo,
   hoyColombia,
   leerMonto,
   leerTasa,
@@ -71,6 +79,8 @@ export class PanelPresupuesto implements OnInit {
   private readonly presupuesto = inject(PresupuestoService);
   private readonly dialogo = inject(DialogoService);
   private readonly ruta = inject(ActivatedRoute);
+  private readonly bolsillos = viewChild(BolsillosPresupuesto);
+  protected readonly esDeBolsillo = esDeBolsillo;
   protected readonly SIN = SIN;
   protected readonly hoy = hoyColombia();
   protected readonly meses = MESES;
@@ -115,9 +125,7 @@ export class PanelPresupuesto implements OnInit {
     this.tarjetasCuenta().reduce((t, c) => t + c.saldo, 0),
   );
   protected readonly sinCuenta = computed(
-    () =>
-      this.movimientos().filter((m) => !m.cuenta && m.tipo !== 'traslado')
-        .length,
+    () => this.movimientos().filter((m) => this.asignable(m)).length,
   );
   /** Ver solo los movimientos de una cuenta: '' = todas, SIN o su id. */
   protected readonly filtroCuenta = signal('');
@@ -136,6 +144,19 @@ export class PanelPresupuesto implements OnInit {
     () => new Map(this.cuentas().map((c) => [c.id, nombreCuenta(c)])),
   );
 
+  /**
+   * Sin cuenta y se le puede poner una al editarlo (los traslados y lo que
+   * va o viene de un bolsillo no cuentan).
+   */
+  private asignable(m: Movimiento): boolean {
+    return !m.cuenta && m.tipo !== 'traslado' && !esDeBolsillo(m);
+  }
+
+  /** Lo que llega de un bolsillo trae plata a las cuentas. */
+  protected trasladoBolsillo(m: Movimiento): void {
+    this.movimientos.update((l) => [...l, m]);
+  }
+
   /** Tocar la tarjeta que ya está elegida vuelve a "Todas". */
   protected elegirFiltro(id: string): void {
     this.filtroCuenta.update((f) => (f === id ? '' : id));
@@ -147,8 +168,8 @@ export class PanelPresupuesto implements OnInit {
    * llega a ella.
    */
   protected signo(m: Movimiento): string {
-    if (m.tipo === 'ingreso') return '+';
-    if (m.tipo === 'retiro') return '−';
+    if (m.tipo === 'ingreso' || m.tipo === 'de_bolsillo') return '+';
+    if (m.tipo === 'retiro' || m.tipo === 'a_bolsillo') return '−';
     const f = this.filtroCuenta();
     if (f && f === m.cuentaDestino) return '+';
     if (f && f === m.cuenta) return '−';
@@ -160,7 +181,10 @@ export class PanelPresupuesto implements OnInit {
     const n = (id?: string | null) =>
       (id && this.nombres().get(id)) || 'Cuenta borrada';
     if (m.tipo === 'traslado') return `${n(m.cuenta)} → ${n(m.cuentaDestino)}`;
-    return (m.cuenta && this.nombres().get(m.cuenta)) || 'Sin cuenta';
+    const cuenta = (m.cuenta && this.nombres().get(m.cuenta)) || 'Sin cuenta';
+    if (m.tipo === 'de_bolsillo') return `Bolsillo → ${cuenta}`;
+    if (m.tipo === 'a_bolsillo') return `${cuenta} → Bolsillo`;
+    return cuenta;
   }
 
   /** El movimiento que se está editando en el formulario, si hay uno. */
@@ -194,7 +218,7 @@ export class PanelPresupuesto implements OnInit {
           ...d,
           movimientos: d.movimientos.filter((m) =>
             f === SIN
-              ? !m.cuenta && m.tipo !== 'traslado'
+              ? this.asignable(m)
               : m.cuenta === f || m.cuentaDestino === f,
           ),
         }))
@@ -211,7 +235,7 @@ export class PanelPresupuesto implements OnInit {
   );
 
   // Nuevo movimiento
-  protected readonly tipo = signal<TipoMovimiento>('retiro');
+  protected readonly tipo = signal<TipoAnotable>('retiro');
   protected readonly fecha = signal(this.hoy);
   /** El concepto elegido de la lista, u OTRO para escribirlo. */
   protected readonly conceptoElegido = signal('');
@@ -242,7 +266,7 @@ export class PanelPresupuesto implements OnInit {
   );
 
   /** Cambia entre ingreso, retiro y traslado; los conceptos son otros. */
-  protected cambiarTipo(t: TipoMovimiento): void {
+  protected cambiarTipo(t: TipoAnotable): void {
     if (t === this.tipo()) return;
     const antes = this.tipo();
     this.tipo.set(t);
@@ -338,6 +362,16 @@ export class PanelPresupuesto implements OnInit {
 
   /** Pone el movimiento en el formulario para cambiarlo. */
   protected editar(m: Movimiento): void {
+    if (m.tipo === 'a_bolsillo' || m.tipo === 'de_bolsillo') {
+      void this.dialogo.confirmar({
+        titulo: 'Este traslado se hizo desde los bolsillos',
+        mensaje:
+          'No se puede editar. Si te equivocaste, bórralo (el bolsillo vuelve a como estaba) y hazlo otra vez con "⇄ Mover" en el bolsillo.',
+        aceptar: 'Entendido',
+        cancelar: null,
+      });
+      return;
+    }
     this.editando.set(m);
     this.tipo.set(m.tipo);
     this.monto.set(MONTO_CAMPO.format(m.monto));
@@ -404,14 +438,15 @@ export class PanelPresupuesto implements OnInit {
   protected async borrar(m: Movimiento): Promise<void> {
     const si = await this.dialogo.confirmar({
       titulo: `¿Borrar "${m.concepto}"?`,
-      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : m.tipo === 'traslado' ? 'Traslado' : 'Gasto'} de ${formatoPesosExactos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. No se puede deshacer.`,
+      mensaje: `${m.tipo === 'ingreso' ? 'Ingreso' : m.tipo === 'retiro' ? 'Gasto' : 'Traslado'} de ${formatoPesosExactos(m.monto)} del ${m.fecha.split('-').reverse().join('/')}. ${esDeBolsillo(m) && m.bolsillo ? 'El saldo del bolsillo vuelve a como estaba. ' : ''}No se puede deshacer.`,
       aceptar: 'Borrar',
       peligro: true,
     });
     if (!si) return;
     try {
-      await this.presupuesto.borrarMovimiento(m.id);
+      const bolsillo = await this.presupuesto.borrarMovimiento(m.id);
       this.movimientos.update((l) => l.filter((x) => x.id !== m.id));
+      if (bolsillo) this.bolsillos()?.actualizar(bolsillo);
       if (this.editando()?.id === m.id) this.cancelarEdicion();
     } catch {
       this.errorGuardar.set('No pudimos borrar el movimiento.');

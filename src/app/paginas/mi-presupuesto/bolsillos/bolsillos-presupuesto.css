@@ -131,9 +131,112 @@ p {
 
 .b-pie {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   min-height: 18px;
   font-size: 13px;
   color: var(--cm-gris);
+}
+
+.b-mover-abrir {
+  font-size: 14px;
+  font-weight: 700;
+  margin-left: auto;
+}
+
+/* Mover plata entre el bolsillo y una cuenta */
+.b-mover {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--cm-linea);
+  padding: 12px 0 6px;
+}
+
+.direcciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--cm-fondo);
+  border-radius: var(--cm-r-campo);
+  padding: 4px;
+}
+
+.direccion {
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+  border-radius: calc(var(--cm-r-campo) - 2px);
+  padding: 8px 6px;
+  background: transparent;
+  color: var(--cm-gris);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.direccion-icono {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.direccion-texto {
+  font-size: 14px;
+  text-align: center;
+}
+
+.direccion:not(.activo):hover {
+  color: var(--cm-tinta);
+  background: var(--cm-linea);
+}
+
+.direccion.activo {
+  background: var(--cm-marca-700);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgb(11 79 140 / 35%);
+}
+
+.direccion:focus-visible {
+  outline: 2px solid var(--cm-marca-600);
+  outline-offset: 2px;
+}
+
+.mover-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  align-items: start;
+}
+
+.mover-campos .campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.todo {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+.mover-botones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .mover-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .ok {

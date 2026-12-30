@@ -8,7 +8,19 @@
  */
 
 /** Un traslado mueve plata entre dos cuentas: no es ingreso ni gasto. */
-export type TipoMovimiento = 'ingreso' | 'retiro' | 'traslado';
+export type TipoAnotable = 'ingreso' | 'retiro' | 'traslado';
+
+/**
+ * Los traslados con un bolsillo: `a_bolsillo` sale de una cuenta hacia un
+ * bolsillo y `de_bolsillo` llega desde un bolsillo. Se hacen desde los
+ * bolsillos, no se editan y al borrarlos el bolsillo vuelve a como estaba.
+ */
+export type TipoBolsillo = 'a_bolsillo' | 'de_bolsillo';
+
+export type TipoMovimiento = TipoAnotable | TipoBolsillo;
+
+export const esDeBolsillo = (m: { tipo: TipoMovimiento }): boolean =>
+  m.tipo === 'a_bolsillo' || m.tipo === 'de_bolsillo';
 
 export interface Movimiento {
   id: string;
@@ -23,18 +35,24 @@ export interface Movimiento {
   cuenta?: string | null;
   /** En un traslado, la cuenta a donde llega. */
   cuentaDestino?: string | null;
+  /** En un traslado con un bolsillo, el bolsillo (null si se borró). */
+  bolsillo?: string | null;
 }
 
-/** Lo que suma (+1), resta (−1) o no cambia (0) el saldo total. */
+/**
+ * Lo que suma (+1), resta (−1) o no cambia (0) el saldo total. Lo que llega
+ * de un bolsillo suma y lo que va a un bolsillo resta: los bolsillos van
+ * aparte de los movimientos.
+ */
 export const signoMovimiento = (m: Movimiento): number =>
-  m.tipo === 'ingreso' ? 1 : m.tipo === 'retiro' ? -1 : 0;
+  m.tipo === 'ingreso' || m.tipo === 'de_bolsillo'
+    ? 1
+    : m.tipo === 'retiro' || m.tipo === 'a_bolsillo'
+      ? -1
+      : 0;
 
 export type TipoCuenta =
-  | 'efectivo'
-  | 'ahorros'
-  | 'corriente'
-  | 'billetera'
-  | 'otra';
+  'efectivo' | 'ahorros' | 'corriente' | 'billetera' | 'otra';
 
 export const TIPOS_CUENTA: { valor: TipoCuenta; texto: string }[] = [
   { valor: 'efectivo', texto: 'Efectivo' },
@@ -130,7 +148,7 @@ export function saldosPorCuenta(
     const s = m.cuenta ? r.get(m.cuenta) : undefined;
     if (!s) continue;
     s.movimientos++;
-    if (m.tipo === 'ingreso') {
+    if (signoMovimiento(m) > 0) {
       s.entro += m.monto;
       s.saldo += m.monto;
     } else {
@@ -251,9 +269,13 @@ export function resumenMes(
     const rendimiento = saldo > 0 ? saldo * r : 0;
     saldo += rendimiento;
     if (fecha >= desde) {
+      // Lo que entra o sale de los bolsillos también cuenta aquí (es plata
+      // que entra o sale de las cuentas), pero no en el Resumen, que es de
+      // ingresos y gastos.
       for (const m of delDia) {
-        if (m.tipo === 'ingreso') resumen.ingresos += m.monto;
-        else if (m.tipo === 'retiro') resumen.retiros += m.monto;
+        const signo = signoMovimiento(m);
+        if (signo > 0) resumen.ingresos += m.monto;
+        else if (signo < 0) resumen.retiros += m.monto;
       }
       resumen.rendimientos += rendimiento;
       resumen.dias.push({

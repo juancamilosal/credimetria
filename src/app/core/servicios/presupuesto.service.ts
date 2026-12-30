@@ -285,10 +285,17 @@ export class PresupuestoService {
     return r.movimiento;
   }
 
-  async borrarMovimiento(id: string): Promise<void> {
-    await firstValueFrom(
-      this.http.delete(`${this.api}/movimientos/${encodeURIComponent(id)}`),
+  /**
+   * Borra el movimiento. Si era un traslado con un bolsillo, devuelve el
+   * bolsillo como quedó (vuelve a como estaba antes del traslado).
+   */
+  async borrarMovimiento(id: string): Promise<Bolsillo | null> {
+    const r = await firstValueFrom(
+      this.http.delete<{ bolsillo?: Bolsillo | null }>(
+        `${this.api}/movimientos/${encodeURIComponent(id)}`,
+      ),
     );
+    return r?.bolsillo ?? null;
   }
 
   async cuentas(): Promise<Cuenta[]> {
@@ -335,6 +342,26 @@ export class PresupuestoService {
         : this.http.post<{ bolsillo: Bolsillo }>(`${this.api}/bolsillos`, b),
     );
     return r.bolsillo;
+  }
+
+  /**
+   * Pasa plata entre un bolsillo y una cuenta (null = sin cuenta):
+   * `de_bolsillo` saca del bolsillo y `a_bolsillo` lo lleva al bolsillo.
+   */
+  async trasladoBolsillo(
+    id: string,
+    t: {
+      direccion: 'a_bolsillo' | 'de_bolsillo';
+      monto: number;
+      cuenta: string | null;
+    },
+  ): Promise<{ bolsillo: Bolsillo; movimiento: Movimiento }> {
+    return firstValueFrom(
+      this.http.post<{ bolsillo: Bolsillo; movimiento: Movimiento }>(
+        `${this.api}/bolsillos/${encodeURIComponent(id)}/traslado`,
+        t,
+      ),
+    );
   }
 
   async borrarBolsillo(id: string): Promise<void> {

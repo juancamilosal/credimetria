@@ -309,4 +309,55 @@ describe('siguientePago', () => {
       expect(pesosCortos(850_000)).toBe('850 mil');
     });
   });
+  it('lo que va o viene de un bolsillo mueve la cuenta y el saldo, no el Resumen', () => {
+    const movs: Movimiento[] = [
+      {
+        id: '1',
+        fecha: '2026-03-02',
+        tipo: 'ingreso',
+        concepto: 'Salario',
+        monto: 1000,
+        cuenta: 'c1',
+      },
+      {
+        id: '2',
+        fecha: '2026-03-03',
+        tipo: 'a_bolsillo',
+        concepto: 'Al bolsillo CDT',
+        monto: 300,
+        cuenta: 'c1',
+        bolsillo: 'b1',
+      },
+      {
+        id: '3',
+        fecha: '2026-03-04',
+        tipo: 'de_bolsillo',
+        concepto: 'Desde el bolsillo CDT',
+        monto: 50,
+        cuenta: null,
+        bolsillo: 'b1',
+      },
+    ];
+    const r = resumenMes(movs, 0, 2026, 3, '2026-03-31');
+    expect(r.ingresos).toBe(1050);
+    expect(r.retiros).toBe(300);
+    expect(r.saldoFinal).toBe(750);
+    const c = saldosPorCuenta(
+      [
+        {
+          id: 'c1',
+          nombre: 'Nómina',
+          tipo: 'ahorros',
+          banco: '',
+          numero: '',
+          saldoInicial: 0,
+        },
+      ],
+      movs,
+    );
+    expect(c.get('c1')!.saldo).toBe(700);
+    const t = totalesPorMes(movs, 2026, 3, 1)[0];
+    expect(t.ingresos).toBe(1000);
+    expect(t.gastos).toBe(0);
+  });
 });

@@ -4,19 +4,32 @@ import {
   OnInit,
   computed,
   inject,
+  input,
+  output,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DialogoService } from '../../../compartido/dialogo/dialogo.service';
 import { EntradaMoneda } from '../../../compartido/entrada-moneda/entrada-moneda';
-import { PesosExactosPipe } from '../../../compartido/pipes/formato';
+import {
+  PesosExactosPipe,
+  formatoPesosExactos,
+} from '../../../compartido/pipes/formato';
+import {
+  OpcionSelector,
+  Selector,
+} from '../../../compartido/selector/selector';
 import {
   Bolsillo,
   PresupuestoService,
 } from '../../../core/servicios/presupuesto.service';
 import {
+  Cuenta,
+  Movimiento,
+  TipoBolsillo,
   hoyColombia,
   leerMonto,
+  nombreCuenta,
   leerTasa,
   rendimientoDelDia,
 } from '../../../core/utilidades/presupuesto';
@@ -32,6 +45,9 @@ interface Fila {
   ultimo: number;
   estado: '' | 'guardando' | 'guardado' | 'error';
 }
+
+/** Valor de "Sin cuenta" en el selector de cuenta. */
+const SIN = 'sin';
 
 const PESOS = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
 
@@ -59,7 +75,7 @@ const aFila = (b: Bolsillo): Fila => ({
  */
 @Component({
   selector: 'app-bolsillos-presupuesto',
-  imports: [FormsModule, EntradaMoneda, PesosExactosPipe],
+  imports: [FormsModule, EntradaMoneda, PesosExactosPipe, Selector],
   templateUrl: './bolsillos-presupuesto.html',
   styleUrl: './bolsillos-presupuesto.css',
 })
@@ -84,6 +100,31 @@ export class BolsillosPresupuesto implements OnInit {
   protected readonly creando = signal(false);
 
   private readonly esperas = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Las cuentas de la persona, para pasarles plata o traerla de ellas. */
+  readonly cuentas = input<Cuenta[]>([]);
+  /** Avisa el movimiento que quedó anotado al mover plata. */
+  readonly traslado = output<Movimiento>();
+
+  // Mover plata entre un bolsillo y una cuenta
+  /** El bolsillo con el formulario de mover abierto. */
+  protected readonly moverId = signal<string | null>(null);
+  /** de_bolsillo: del bolsillo a la cuenta; a_bolsillo: al revés. */
+  protected readonly moverDireccion = signal<TipoBolsillo>('de_bolsillo');
+  protected readonly moverCuenta = signal(SIN);
+  protected readonly moverMonto = signal('');
+  protected readonly moverIntento = signal(false);
+  protected readonly moviendo = signal(false);
+  protected readonly moverError = signal<string | null>(null);
+  /** El último traslado hecho, para avisarlo en su bolsillo. */
+  protected readonly movido = signal<{ id: string; texto: string } | null>(
+    null,
+  );
+  protected readonly SIN = SIN;
+  protected readonly opcionesCuenta = computed<OpcionSelector[]>(() => [
+    ...this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
+    { valor: SIN, texto: 'Sin cuenta' },
+  ]);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -149,6 +190,7 @@ export class BolsillosPresupuesto implements OnInit {
     this.filas.update((l) =>
       l.map((f) => (f.id === id ? { ...f, [campo]: valor, estado: '' } : f)),
     );
+    if (this.movido()?.id === id) this.movido.set(null);
     clearTimeout(this.esperas.get(id));
     this.esperas.set(
       id,
@@ -226,6 +268,94 @@ export class BolsillosPresupuesto implements OnInit {
       );
     } finally {
       this.creando.set(false);
+    }
+  }
+
+  /** Pone un bolsillo como lo devolvió el servidor (después de un traslado). */
+  actualizar(b: Bolsillo): void {
+    this.filas.update((l) =>
+      l.map((x) =>
+        x.id === b.id
+          ? {
+              ...x,
+              saldo: textoNumero(b.saldo),
+              saldoFecha: b.saldoFecha,
+              rentado: b.rentado,
+              ultimo: b.ultimoRendimiento,
+              estado: '',
+            }
+          : x,
+      ),
+    );
+  }
+
+  /** Abre (o cierra) el formulario para mover plata de ese bolsillo. */
+  protected abrirMover(id: string): void {
+    if (this.moverId() === id) {
+      this.moverId.set(null);
+      return;
+    }
+    this.moverId.set(id);
+    this.moverDireccion.set('de_bolsillo');
+    this.moverCuenta.set(this.cuentas()[0]?.id ?? SIN);
+    this.moverMonto.set('');
+    this.moverIntento.set(false);
+    this.moverError.set(null);
+    setTimeout(() => document.getElementById(`bmMonto-${id}`)?.focus());
+  }
+
+  /** Pone todo el saldo del bolsillo en el valor. */
+  protected todoElSaldo(f: Fila): void {
+    this.moverMonto.set(f.saldo);
+  }
+
+  protected async mover(f: Fila): Promise<void> {
+    this.moverIntento.set(true);
+    this.moverError.set(null);
+    const monto = leerMonto(this.moverMonto());
+    const direccion = this.moverDireccion();
+    if (!(monto > 0) || this.moviendo()) return;
+    if (direccion === 'de_bolsillo' && monto > leerMonto(f.saldo)) {
+      this.moverError.set(
+        `El bolsillo tiene ${formatoPesosExactos(leerMonto(f.saldo))}.`,
+      );
+      return;
+    }
+    this.moviendo.set(true);
+    try {
+      // Si había un cambio sin guardar, se guarda primero.
+      if (this.esperas.has(f.id)) {
+        clearTimeout(this.esperas.get(f.id));
+        this.esperas.delete(f.id);
+        await this.guardar(f.id);
+      }
+      const cuenta = this.moverCuenta() === SIN ? null : this.moverCuenta();
+      const r = await this.presupuesto.trasladoBolsillo(f.id, {
+        direccion,
+        monto,
+        cuenta,
+      });
+      this.actualizar(r.bolsillo);
+      this.traslado.emit(r.movimiento);
+      const c = cuenta && this.cuentas().find((x) => x.id === cuenta);
+      const donde = c ? nombreCuenta(c) : 'sin cuenta';
+      this.movido.set({
+        id: f.id,
+        texto:
+          direccion === 'de_bolsillo'
+            ? `Pasaste ${formatoPesosExactos(monto)} a ${donde}.`
+            : `Trajiste ${formatoPesosExactos(monto)} de ${donde}.`,
+      });
+      this.moverId.set(null);
+    } catch (e) {
+      const err = (e as { error?: { error?: string; saldo?: number } })?.error;
+      this.moverError.set(
+        err?.error === 'saldo'
+          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}.`
+          : 'No pudimos mover la plata. Intenta de nuevo.',
+      );
+    } finally {
+      this.moviendo.set(false);
     }
   }
 

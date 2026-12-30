@@ -105,7 +105,10 @@ function almacenMemoria() {
       return b;
     },
     cambiarBolsillo: async (i, d) => Object.assign(B.get(i), d),
-    borrarBolsillo: async (i) => B.delete(i),
+    borrarBolsillo: async (i) => {
+      B.delete(i);
+      for (const m of M.values()) if (m.bolsillo === i) m.bolsillo = null;
+    },
     bolsillosPorLiquidar: async (hoy) =>
       [...B.values()].filter(
         (b) => b.saldo_fecha < hoy && b.tasa_ea > 0 && b.saldo > 0,
@@ -782,6 +785,148 @@ test("bolsillos: varios saldos con su tasa, cada quien los suyos", async () => {
           nombre: "mío",
           saldo: 1,
           tasaEA: 1,
+        })
+      ).status,
+      404,
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
+test("bolsillos: traslados con las cuentas, en las dos direcciones", async () => {
+  const s = await servidor();
+  try {
+    await conCuenta(s);
+    const b = (
+      await s.pedir("POST", "/bolsillos", { nombre: "CDT", saldo: 1000000 })
+    ).datos.bolsillo;
+    const c = (
+      await s.pedir("POST", "/cuentas", {
+        nombre: "Nómina",
+        tipo: "ahorros",
+        banco: "Bancolombia",
+        numero: "123",
+        saldoInicial: 50000,
+      })
+    ).datos.cuenta;
+    const ruta = `/bolsillos/${b.id}/traslado`;
+
+    // Del bolsillo a la cuenta: el bolsillo baja y queda el movimiento.
+    const sale = await s.pedir("POST", ruta, {
+      direccion: "de_bolsillo",
+      monto: 400000.555,
+      cuenta: c.id,
+    });
+    assert.equal(sale.status, 201);
+    assert.equal(sale.datos.bolsillo.saldo, 599999.44);
+    assert.equal(sale.datos.movimiento.tipo, "de_bolsillo");
+    assert.equal(sale.datos.movimiento.monto, 400000.56);
+    assert.equal(sale.datos.movimiento.cuenta, c.id);
+    assert.equal(sale.datos.movimiento.bolsillo, b.id);
+    assert.equal(sale.datos.movimiento.concepto, "Desde el bolsillo CDT");
+
+    // No se saca más de lo que hay.
+    const mucho = await s.pedir("POST", ruta, {
+      direccion: "de_bolsillo",
+      monto: 600000,
+      cuenta: c.id,
+    });
+    assert.equal(mucho.status, 400);
+    assert.equal(mucho.datos.error, "saldo");
+    assert.equal(mucho.datos.saldo, 599999.44);
+
+    // De la plata sin cuenta al bolsillo.
+    const entra = await s.pedir("POST", ruta, {
+      direccion: "a_bolsillo",
+      monto: 100000,
+      cuenta: null,
+    });
+    assert.equal(entra.status, 201);
+    assert.equal(entra.datos.bolsillo.saldo, 699999.44);
+    assert.equal(entra.datos.movimiento.concepto, "Al bolsillo CDT");
+    assert.equal(entra.datos.movimiento.cuenta, null);
+
+    for (const [cuerpo, error] of [
+      [{ direccion: "otra", monto: 1 }, "direccion"],
+      [{ direccion: "a_bolsillo", monto: 0 }, "monto"],
+      [{ direccion: "a_bolsillo", monto: 1, cuenta: "no existe" }, "cuenta"],
+      [{ direccion: "a_bolsillo", monto: 1, cuenta: "ffff" }, "cuenta"],
+    ])
+      assert.equal((await s.pedir("POST", ruta, cuerpo)).datos.error, error);
+    // Por la ruta de movimientos no se crean ni se editan.
+    assert.equal(
+      (
+        await s.pedir("POST", "/movimientos", {
+          fecha: "2026-01-02",
+          tipo: "a_bolsillo",
+          concepto: "x",
+          monto: 1,
+        })
+      ).datos.error,
+      "tipo",
+    );
+    assert.equal(
+      (
+        await s.pedir("PATCH", `/movimientos/${entra.datos.movimiento.id}`, {
+          fecha: "2026-01-02",
+          tipo: "retiro",
+          concepto: "x",
+          monto: 1,
+        })
+      ).datos.error,
+      "bolsillo",
+    );
+
+    const lista = (await s.pedir("GET", "/movimientos")).datos.movimientos;
+    assert.equal(lista.length, 2);
+
+    // Al borrar el movimiento el bolsillo vuelve a como estaba.
+    const borra = await s.pedir(
+      "DELETE",
+      `/movimientos/${sale.datos.movimiento.id}`,
+    );
+    assert.equal(borra.status, 200);
+    assert.equal(borra.datos.bolsillo.saldo, 1100000);
+    const borra2 = await s.pedir(
+      "DELETE",
+      `/movimientos/${entra.datos.movimiento.id}`,
+    );
+    assert.equal(borra2.datos.bolsillo.saldo, 1000000);
+
+    // Si se borra el bolsillo, el movimiento se queda sin bolsillo.
+    const otro = await s.pedir("POST", ruta, {
+      direccion: "de_bolsillo",
+      monto: 1000,
+      cuenta: c.id,
+    });
+    await s.pedir("DELETE", `/bolsillos/${b.id}`);
+    const queda = (await s.pedir("GET", "/movimientos")).datos.movimientos;
+    assert.equal(queda.length, 1);
+    assert.equal(queda[0].bolsillo, null);
+    const sinBolsillo = await s.pedir(
+      "DELETE",
+      `/movimientos/${otro.datos.movimiento.id}`,
+    );
+    assert.equal(sinBolsillo.datos.bolsillo, null);
+
+    // Otra persona no usa el bolsillo ajeno.
+    const b2 = (
+      await s.pedir("POST", "/bolsillos", { nombre: "Ahorro", saldo: 10 })
+    ).datos.bolsillo;
+    s.olvidarCookie();
+    await s.pedir(
+      "POST",
+      "/registro",
+      registro({ correo: "pedro@correo.com", documento: "99887766" }),
+    );
+    await new Promise((ok) => setTimeout(ok, 50));
+    await s.pedir("POST", "/confirmar", { token: tokenDel(s.correos.at(-1)) });
+    assert.equal(
+      (
+        await s.pedir("POST", `/bolsillos/${b2.id}/traslado`, {
+          direccion: "de_bolsillo",
+          monto: 1,
         })
       ).status,
       404,

@@ -204,6 +204,15 @@ export function validarRegistro(c) {
 
 export const TIPOS_MOVIMIENTO = ["ingreso", "retiro", "traslado"];
 
+/**
+ * Los traslados con un bolsillo: `a_bolsillo` sale de una cuenta (o de la
+ * plata sin cuenta) hacia un bolsillo y `de_bolsillo` llega desde un
+ * bolsillo. Solo los crea `POST /bolsillos/:id/traslado`, que también mueve
+ * el saldo del bolsillo; no se editan y al borrarlos el bolsillo vuelve a
+ * como estaba.
+ */
+export const TIPOS_BOLSILLO = ["a_bolsillo", "de_bolsillo"];
+
 /** Id de cuenta: null si no viene, undefined si es inválido. */
 const idCuenta = (x) =>
   x == null || x === ""
@@ -221,8 +230,27 @@ export const movimientoPublico = (m) => ({
   monto: Number(m.monto),
   cuenta: m.cuenta ?? null,
   cuentaDestino: m.cuenta_destino ?? null,
+  bolsillo: m.bolsillo ?? null,
   creado: m.creado ?? null,
 });
+
+/**
+ * Un traslado entre un bolsillo y una cuenta: `direccion` es `a_bolsillo`
+ * (de la cuenta al bolsillo) o `de_bolsillo` (del bolsillo a la cuenta).
+ * La cuenta puede faltar (plata sin cuenta).
+ */
+export function validarTrasladoBolsillo(c) {
+  const t = {
+    direccion: c?.direccion,
+    monto: Number(c?.monto),
+    cuenta: idCuenta(c?.cuenta),
+  };
+  if (!TIPOS_BOLSILLO.includes(t.direccion)) return { error: "direccion" };
+  if (t.cuenta === undefined) return { error: "cuenta" };
+  if (!(t.monto > 0) || t.monto > 1e13) return { error: "monto" };
+  t.monto = Math.round(t.monto * 100) / 100;
+  return { traslado: t };
+}
 
 export function validarMovimiento(c, hoy) {
   const m = {
@@ -544,7 +572,7 @@ export function almacenDirectus(token = process.env.PRESUPUESTO_TOKEN) {
   const CAMPOS_BOL =
     "id,nombre,saldo,tasa_ea,saldo_fecha,rentado,ultimo_rendimiento";
   const CAMPOS_MOV =
-    "id,fecha,tipo,concepto,monto,cuenta,cuenta_destino,date_created";
+    "id,fecha,tipo,concepto,monto,cuenta,cuenta_destino,bolsillo,date_created";
   const CAMPOS_REC =
     "id,titulo,tipo,monto,frecuencia,fecha_inicio,dias_antes,avisar_el_dia,activo,notas,avisado_para,avisado_dia_para";
   return {
@@ -1485,8 +1513,11 @@ export function rutasPresupuesto(
     "/movimientos/:id",
     conSesion,
     envolver(async (req, res) => {
-      if (!(await almacen.movimientoDe(req.usuario.id, req.params.id)))
-        return res.status(404).json({ error: "No existe." });
+      const actual = await almacen.movimientoDe(req.usuario.id, req.params.id);
+      if (!actual) return res.status(404).json({ error: "No existe." });
+      // Un traslado con un bolsillo no se edita: se borra y se hace otra vez.
+      if (TIPOS_BOLSILLO.includes(actual.tipo))
+        return res.status(400).json({ error: "bolsillo" });
       const { hoy } = ahoraColombia(ahora());
       const v = validarMovimiento(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
@@ -1507,10 +1538,32 @@ export function rutasPresupuesto(
     "/movimientos/:id",
     conSesion,
     envolver(async (req, res) => {
-      if (!(await almacen.movimientoDe(req.usuario.id, req.params.id)))
-        return res.status(404).json({ error: "No existe." });
+      const m = await almacen.movimientoDe(req.usuario.id, req.params.id);
+      if (!m) return res.status(404).json({ error: "No existe." });
+      // Al borrar un traslado con un bolsillo, el bolsillo vuelve a como
+      // estaba (si todavía existe): lo que llegó se resta y lo que salió
+      // se devuelve.
+      let bolsillo = null;
+      const b =
+        TIPOS_BOLSILLO.includes(m.tipo) && m.bolsillo
+          ? await almacen.bolsilloDe(req.usuario.id, m.bolsillo)
+          : null;
+      if (b) {
+        const { hoy } = ahoraColombia(ahora());
+        const base = await alDia(almacen, b, hoy);
+        const monto = Number(m.monto);
+        const saldo = centavos(
+          Math.max(
+            0,
+            Number(base.saldo) + (m.tipo === "a_bolsillo" ? -monto : monto),
+          ),
+        );
+        bolsillo = bolsilloPublico(
+          await almacen.cambiarBolsillo(b.id, { saldo }),
+        );
+      }
       await almacen.borrarMovimiento(req.params.id);
-      res.json({ ok: true });
+      res.json({ ok: true, bolsillo });
     }),
   );
 
@@ -1653,6 +1706,58 @@ export function rutasPresupuesto(
         return res.status(404).json({ error: "No existe." });
       await almacen.borrarBolsillo(req.params.id);
       res.json({ ok: true });
+    }),
+  );
+
+  // Pasa plata entre un bolsillo y una cuenta (o la plata sin cuenta):
+  // cambia el saldo del bolsillo y anota el movimiento en Movimientos.
+  r.post(
+    "/bolsillos/:id/traslado",
+    conSesion,
+    envolver(async (req, res) => {
+      const b = await almacen.bolsilloDe(req.usuario.id, req.params.id);
+      if (!b) return res.status(404).json({ error: "No existe." });
+      const v = validarTrasladoBolsillo(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const { direccion, monto, cuenta } = v.traslado;
+      if (!(await cuentaValida(req.usuario.id, cuenta)))
+        return res.status(400).json({ error: "cuenta" });
+      if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
+        return res.status(400).json({ error: "maximo" });
+      const { hoy } = ahoraColombia(ahora());
+      // Primero se suman los intereses que falten, para mover lo que hay.
+      const base = await alDia(almacen, b, hoy);
+      const antes = Number(base.saldo);
+      const sale = direccion === "de_bolsillo";
+      if (sale && monto > antes)
+        return res.status(400).json({ error: "saldo", saldo: antes });
+      const b2 = await almacen.cambiarBolsillo(b.id, {
+        saldo: centavos(sale ? antes - monto : antes + monto),
+      });
+      let m;
+      try {
+        m = await almacen.crearMovimiento({
+          usuario: req.usuario.id,
+          fecha: hoy,
+          tipo: direccion,
+          concepto: texto(
+            sale ? `Desde el bolsillo ${b.nombre}` : `Al bolsillo ${b.nombre}`,
+            80,
+          ),
+          monto,
+          cuenta,
+          cuenta_destino: null,
+          bolsillo: b.id,
+        });
+      } catch (e) {
+        // Si no se pudo anotar, el bolsillo queda como estaba.
+        await almacen.cambiarBolsillo(b.id, { saldo: antes }).catch(() => {});
+        throw e;
+      }
+      res.status(201).json({
+        bolsillo: bolsilloPublico(b2),
+        movimiento: movimientoPublico(m),
+      });
     }),
   );
 

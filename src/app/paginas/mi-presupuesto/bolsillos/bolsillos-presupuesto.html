@@ -112,35 +112,153 @@
               >
                 ×
               </button>
-              <p class="b-pie nota" aria-live="polite">
-                @switch (c.fila.estado) {
-                  @case ("guardando") {
-                    Guardando…
-                  }
-                  @case ("guardado") {
-                    <span class="ok">Guardado.</span>
-                  }
-                  @case ("error") {
-                    <span class="mal"
-                      >No se pudo guardar. Revisa la conexión.</span
-                    >
-                  }
-                  @default {
-                    @if (c.anoche > 0) {
-                      Anoche se sumaron +{{ c.anoche | pesosExactos }}
-                      @if (c.fila.rentado > c.anoche) {
-                        · en total +{{ c.fila.rentado | pesosExactos }}
+              <div class="b-pie">
+                <p class="nota" aria-live="polite">
+                  @switch (c.fila.estado) {
+                    @case ("guardando") {
+                      Guardando…
+                    }
+                    @case ("guardado") {
+                      <span class="ok">Guardado.</span>
+                    }
+                    @case ("error") {
+                      <span class="mal"
+                        >No se pudo guardar. Revisa la conexión.</span
+                      >
+                    }
+                    @default {
+                      @if (movido()?.id === c.fila.id) {
+                        <span class="ok">{{ movido()!.texto }}</span>
+                      } @else if (c.anoche > 0) {
+                        Anoche se sumaron +{{ c.anoche | pesosExactos }}
+                        @if (c.fila.rentado > c.anoche) {
+                          · en total +{{ c.fila.rentado | pesosExactos }}
+                        }
+                      } @else if (c.fila.rentado > 0) {
+                        En total se le han sumado +{{
+                          c.fila.rentado | pesosExactos
+                        }}
+                      } @else if (c.tasa > 0 && c.saldo > 0) {
+                        El interés de hoy se suma esta noche
                       }
-                    } @else if (c.fila.rentado > 0) {
-                      En total se le han sumado +{{
-                        c.fila.rentado | pesosExactos
-                      }}
-                    } @else if (c.tasa > 0 && c.saldo > 0) {
-                      El interés de hoy se suma esta noche
                     }
                   }
-                }
-              </p>
+                </p>
+                <button
+                  class="btn-texto b-mover-abrir"
+                  type="button"
+                  [attr.aria-expanded]="moverId() === c.fila.id"
+                  [attr.aria-controls]="'bMover-' + c.fila.id"
+                  (click)="abrirMover(c.fila.id)"
+                >
+                  <span aria-hidden="true">⇄</span> Mover plata
+                </button>
+              </div>
+              @if (moverId() === c.fila.id) {
+                <form
+                  class="b-mover"
+                  [id]="'bMover-' + c.fila.id"
+                  (ngSubmit)="mover(c.fila)"
+                  novalidate
+                  [attr.aria-label]="
+                    'Mover plata del bolsillo ' + c.fila.nombre
+                  "
+                >
+                  <div
+                    class="direcciones"
+                    role="radiogroup"
+                    aria-label="Hacia dónde va la plata"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      class="direccion"
+                      [class.activo]="moverDireccion() === 'de_bolsillo'"
+                      [attr.aria-checked]="moverDireccion() === 'de_bolsillo'"
+                      (click)="moverDireccion.set('de_bolsillo')"
+                    >
+                      <span class="direccion-icono" aria-hidden="true">↗</span>
+                      <span class="direccion-texto">Pasar a una cuenta</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      class="direccion"
+                      [class.activo]="moverDireccion() === 'a_bolsillo'"
+                      [attr.aria-checked]="moverDireccion() === 'a_bolsillo'"
+                      (click)="moverDireccion.set('a_bolsillo')"
+                    >
+                      <span class="direccion-icono" aria-hidden="true">↙</span>
+                      <span class="direccion-texto">Traer de una cuenta</span>
+                    </button>
+                  </div>
+                  <div class="mover-campos">
+                    <div class="campo">
+                      <label [for]="'bmCuenta-' + c.fila.id">{{
+                        moverDireccion() === "de_bolsillo"
+                          ? "¿A qué cuenta?"
+                          : "¿De qué cuenta?"
+                      }}</label>
+                      <app-selector
+                        [idCampo]="'bmCuenta-' + c.fila.id"
+                        [opciones]="opcionesCuenta()"
+                        [(valor)]="moverCuenta"
+                      />
+                    </div>
+                    <div class="campo">
+                      <label [for]="'bmMonto-' + c.fila.id">Valor</label>
+                      <input
+                        [id]="'bmMonto-' + c.fila.id"
+                        name="monto"
+                        appMoneda
+                        inputmode="decimal"
+                        placeholder="$0"
+                        [ngModel]="moverMonto()"
+                        (ngModelChange)="moverMonto.set($event)"
+                        [attr.aria-invalid]="
+                          (moverIntento() && !(moverMonto() && c.saldo >= 0)) ||
+                          null
+                        "
+                      />
+                      @if (moverDireccion() === "de_bolsillo" && c.saldo > 0) {
+                        <button
+                          class="btn-texto todo"
+                          type="button"
+                          (click)="todoElSaldo(c.fila)"
+                        >
+                          Todo el saldo ({{ c.saldo | pesosExactos }})
+                        </button>
+                      }
+                    </div>
+                  </div>
+                  @if (moverIntento() && !moverMonto()) {
+                    <span class="error">Escribe cuánto vas a mover.</span>
+                  }
+                  @if (moverError(); as e) {
+                    <span class="error" role="alert">{{ e }}</span>
+                  }
+                  <p class="nota">
+                    Queda anotado en tus movimientos. No es ingreso ni gasto:
+                    solo pasa la plata de un lado a otro.
+                  </p>
+                  <div class="mover-botones">
+                    <button
+                      class="btn btn-principal"
+                      type="submit"
+                      [disabled]="moviendo()"
+                    >
+                      {{ moviendo() ? "Moviendo…" : "Mover" }}
+                    </button>
+                    <button
+                      class="btn btn-borde"
+                      type="button"
+                      (click)="moverId.set(null)"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              }
             </li>
           }
         </ul>

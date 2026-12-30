@@ -64,14 +64,16 @@ import { DialogoService } from './dialogo.service';
             <p id="dialogoMensaje">{{ p.mensaje }}</p>
           }
           <div class="dialogo-botones">
-            <button
-              type="button"
-              class="btn btn-borde"
-              autofocus
-              (click)="responder(false)"
-            >
-              {{ p.cancelar ?? 'Cancelar' }}
-            </button>
+            @if (p.cancelar !== null) {
+              <button
+                type="button"
+                class="btn btn-borde"
+                autofocus
+                (click)="responder(false)"
+              >
+                {{ p.cancelar ?? 'Cancelar' }}
+              </button>
+            }
             <button
               type="button"
               class="btn"
