@@ -54,6 +54,9 @@ const OTRO = '__otro';
 /** Valor de "Sin cuenta" en los selectores de cuenta. */
 const SIN = 'sin';
 
+/** En Desde/Hacia del traslado, los bolsillos van con este prefijo. */
+const BOLSILLO = 'bolsillo:';
+
 export { leerMonto, leerTasa };
 
 /**
@@ -80,6 +83,16 @@ export class PanelPresupuesto implements OnInit {
   private readonly dialogo = inject(DialogoService);
   private readonly ruta = inject(ActivatedRoute);
   private readonly bolsillos = viewChild(BolsillosPresupuesto);
+  /** Los bolsillos (los carga su componente), para los traslados. */
+  protected readonly listaBolsillos = computed(
+    () => this.bolsillos()?.lista() ?? [],
+  );
+  /** Hay traslados con dos cuentas, o con una cuenta y un bolsillo. */
+  protected readonly puedeTrasladar = computed(
+    () =>
+      this.cuentas().length >= 2 ||
+      (this.cuentas().length >= 1 && this.listaBolsillos().length >= 1),
+  );
   protected readonly esDeBolsillo = esDeBolsillo;
   protected readonly SIN = SIN;
   protected readonly hoy = hoyColombia();
@@ -101,14 +114,29 @@ export class PanelPresupuesto implements OnInit {
   protected readonly cuentaElegida = signal(SIN);
   /** En un traslado, la cuenta a donde llega. */
   protected readonly cuentaDestino = signal(SIN);
-  protected readonly opcionesCuentaTraslado = computed<OpcionSelector[]>(() =>
-    this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
-  );
+  /**
+   * Desde y Hacia del traslado: las cuentas y los bolsillos (estos con el
+   * prefijo BOLSILLO). Al editar un traslado entre cuentas, solo cuentas.
+   */
+  protected readonly opcionesCuentaTraslado = computed<OpcionSelector[]>(() => [
+    ...this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
+    ...(this.editando()
+      ? []
+      : this.listaBolsillos().map((b) => ({
+          valor: BOLSILLO + b.id,
+          texto: `Bolsillo · ${b.nombre}`,
+        }))),
+  ]);
   protected readonly trasladoValido = computed(
     () =>
       this.cuentaElegida() !== SIN &&
       this.cuentaDestino() !== SIN &&
-      this.cuentaElegida() !== this.cuentaDestino(),
+      this.cuentaElegida() !== this.cuentaDestino() &&
+      // Entre dos bolsillos no: uno de los dos lados es una cuenta.
+      !(
+        this.cuentaElegida().startsWith(BOLSILLO) &&
+        this.cuentaDestino().startsWith(BOLSILLO)
+      ),
   );
 
   /** Las tarjetas de arriba: cada cuenta con su saldo. */
@@ -182,8 +210,12 @@ export class PanelPresupuesto implements OnInit {
       (id && this.nombres().get(id)) || 'Cuenta borrada';
     if (m.tipo === 'traslado') return `${n(m.cuenta)} → ${n(m.cuentaDestino)}`;
     const cuenta = (m.cuenta && this.nombres().get(m.cuenta)) || 'Sin cuenta';
-    if (m.tipo === 'de_bolsillo') return `Bolsillo → ${cuenta}`;
-    if (m.tipo === 'a_bolsillo') return `${cuenta} → Bolsillo`;
+    const b = m.bolsillo
+      ? this.listaBolsillos().find((x) => x.id === m.bolsillo)
+      : undefined;
+    const bolsillo = b ? `Bolsillo ${b.nombre}` : 'Bolsillo';
+    if (m.tipo === 'de_bolsillo') return `${bolsillo} → ${cuenta}`;
+    if (m.tipo === 'a_bolsillo') return `${cuenta} → ${bolsillo}`;
     return cuenta;
   }
 
@@ -321,6 +353,14 @@ export class PanelPresupuesto implements OnInit {
     const traslado = this.tipo() === 'traslado';
     if (traslado && !this.trasladoValido()) return;
     if (this.guardando()) return;
+    if (traslado && !this.editando()) {
+      const de = this.cuentaElegida();
+      const a = this.cuentaDestino();
+      if (de.startsWith(BOLSILLO) || a.startsWith(BOLSILLO)) {
+        await this.trasladarConBolsillo(de, a);
+        return;
+      }
+    }
     this.guardando.set(true);
     const datos = {
       fecha: this.fecha(),
@@ -354,6 +394,46 @@ export class PanelPresupuesto implements OnInit {
         editado
           ? 'No pudimos guardar los cambios. Intenta de nuevo.'
           : 'No pudimos guardar el movimiento. Intenta de nuevo.',
+      );
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  /** Un traslado de una cuenta a un bolsillo, o de un bolsillo a una cuenta. */
+  private async trasladarConBolsillo(de: string, a: string): Promise<void> {
+    const sale = de.startsWith(BOLSILLO);
+    const idBolsillo = (sale ? de : a).slice(BOLSILLO.length);
+    const bolsillo = this.listaBolsillos().find((b) => b.id === idBolsillo);
+    const monto = leerMonto(this.monto());
+    if (sale && bolsillo && monto > bolsillo.saldo) {
+      this.errorGuardar.set(
+        `El bolsillo ${bolsillo.nombre} tiene ${formatoPesosExactos(bolsillo.saldo)}.`,
+      );
+      return;
+    }
+    this.guardando.set(true);
+    try {
+      const nota = this.conceptoOtro().trim().slice(0, 80);
+      const r = await this.presupuesto.trasladoBolsillo(idBolsillo, {
+        direccion: sale ? 'de_bolsillo' : 'a_bolsillo',
+        monto,
+        cuenta: sale ? a : de,
+        fecha: this.fecha(),
+        ...(nota ? { nota } : {}),
+      });
+      this.bolsillos()?.actualizar(r.bolsillo);
+      this.movimientos.update((l) => [...l, r.movimiento]);
+      this.anio.set(Number(r.movimiento.fecha.slice(0, 4)));
+      this.mes.set(Number(r.movimiento.fecha.slice(5, 7)));
+      this.vaciarFormulario();
+      if (this.hojaAbierta()) this.cerrarHoja();
+    } catch (e) {
+      const err = (e as { error?: { error?: string; saldo?: number } })?.error;
+      this.errorGuardar.set(
+        err?.error === 'saldo'
+          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}.`
+          : 'No pudimos hacer el traslado. Intenta de nuevo.',
       );
     } finally {
       this.guardando.set(false);

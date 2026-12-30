@@ -354,6 +354,9 @@ export class PresupuestoService {
       direccion: 'a_bolsillo' | 'de_bolsillo';
       monto: number;
       cuenta: string | null;
+      /** AAAA-MM-DD; si no viene, hoy. */
+      fecha?: string;
+      nota?: string;
     },
   ): Promise<{ bolsillo: Bolsillo; movimiento: Movimiento }> {
     return firstValueFrom(
@@ -362,6 +365,23 @@ export class PresupuestoService {
         t,
       ),
     );
+  }
+
+  /**
+   * Crea un bolsillo cuyo saldo sale de una cuenta (null = sin cuenta): el
+   * servidor anota el traslado y lo devuelve (null si el saldo es 0).
+   */
+  async crearBolsillo(
+    b: BolsilloNuevo,
+    cuenta: string | null,
+  ): Promise<{ bolsillo: Bolsillo; movimiento: Movimiento | null }> {
+    const r = await firstValueFrom(
+      this.http.post<{ bolsillo: Bolsillo; movimiento?: Movimiento | null }>(
+        `${this.api}/bolsillos`,
+        { ...b, cuenta },
+      ),
+    );
+    return { bolsillo: r.bolsillo, movimiento: r.movimiento ?? null };
   }
 
   async borrarBolsillo(id: string): Promise<void> {

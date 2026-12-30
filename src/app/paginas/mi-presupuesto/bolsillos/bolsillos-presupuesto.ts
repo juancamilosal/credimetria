@@ -96,6 +96,8 @@ export class BolsillosPresupuesto implements OnInit {
   protected readonly nuevoNombre = signal('');
   protected readonly nuevoSaldo = signal('');
   protected readonly nuevaTasa = signal('');
+  /** De dónde sale el saldo del bolsillo nuevo ('' = sin elegir). */
+  protected readonly nuevaCuenta = signal('');
   protected readonly intento = signal(false);
   protected readonly creando = signal(false);
 
@@ -121,6 +123,15 @@ export class BolsillosPresupuesto implements OnInit {
     null,
   );
   protected readonly SIN = SIN;
+
+  /** Los bolsillos con su saldo, para el traslado de Movimientos. */
+  readonly lista = computed(() =>
+    this.filas().map((f) => ({
+      id: f.id,
+      nombre: f.nombre,
+      saldo: leerMonto(f.saldo),
+    })),
+  );
   protected readonly opcionesCuenta = computed<OpcionSelector[]>(() => [
     ...this.cuentas().map((c) => ({ valor: c.id, texto: nombreCuenta(c) })),
     { valor: SIN, texto: 'Sin cuenta' },
@@ -158,9 +169,16 @@ export class BolsillosPresupuesto implements OnInit {
     return { saldo, alDia, alMes: alDia * 30, rentado, anoche };
   });
 
+  /** Con saldo, hay que decir de qué cuenta sale. */
+  protected readonly faltaCuenta = computed(
+    () => leerMonto(this.nuevoSaldo()) > 0 && !this.nuevaCuenta(),
+  );
+
   protected readonly nuevoValido = computed(
     () =>
-      !!this.nuevoNombre().trim() && leerTasa(this.nuevaTasa() || '0') !== null,
+      !!this.nuevoNombre().trim() &&
+      leerTasa(this.nuevaTasa() || '0') !== null &&
+      !this.faltaCuenta(),
   );
 
   async ngOnInit(): Promise<void> {
@@ -247,15 +265,22 @@ export class BolsillosPresupuesto implements OnInit {
     if (!this.nuevoValido() || this.creando()) return;
     this.creando.set(true);
     try {
-      const b = await this.presupuesto.guardarBolsillo({
-        nombre: this.nuevoNombre().trim().slice(0, 60),
-        saldo: leerMonto(this.nuevoSaldo()),
-        tasaEA: leerTasa(this.nuevaTasa() || '0') ?? 0,
-      });
+      const cuenta = this.nuevaCuenta();
+      const { bolsillo: b, movimiento } = await this.presupuesto.crearBolsillo(
+        {
+          nombre: this.nuevoNombre().trim().slice(0, 60),
+          saldo: leerMonto(this.nuevoSaldo()),
+          tasaEA: leerTasa(this.nuevaTasa() || '0') ?? 0,
+        },
+        !cuenta || cuenta === SIN ? null : cuenta,
+      );
       this.filas.update((l) => [...l, aFila(b)]);
+      // La plata salió de la cuenta: queda en Movimientos.
+      if (movimiento) this.traslado.emit(movimiento);
       this.nuevoNombre.set('');
       this.nuevoSaldo.set('');
       this.nuevaTasa.set('');
+      this.nuevaCuenta.set('');
       this.intento.set(false);
       this.agregando.set(false);
       // En celular la lista queda desplegada para ver el bolsillo nuevo.

@@ -239,14 +239,19 @@ export const movimientoPublico = (m) => ({
  * (de la cuenta al bolsillo) o `de_bolsillo` (del bolsillo a la cuenta).
  * La cuenta puede faltar (plata sin cuenta).
  */
-export function validarTrasladoBolsillo(c) {
+export function validarTrasladoBolsillo(c, hoy) {
   const t = {
     direccion: c?.direccion,
     monto: Number(c?.monto),
     cuenta: idCuenta(c?.cuenta),
+    // Opcionales: el día del movimiento (por defecto hoy) y una nota.
+    fecha: c?.fecha || hoy,
+    nota: texto(c?.nota, 80),
   };
   if (!TIPOS_BOLSILLO.includes(t.direccion)) return { error: "direccion" };
   if (t.cuenta === undefined) return { error: "cuenta" };
+  if (!esFecha(t.fecha) || t.fecha > hoy || t.fecha < "1990-01-01")
+    return { error: "fecha" };
   if (!(t.monto > 0) || t.monto > 1e13) return { error: "monto" };
   t.monto = Math.round(t.monto * 100) / 100;
   return { traslado: t };
@@ -1659,13 +1664,50 @@ export function rutasPresupuesto(
       if (v.error) return res.status(400).json({ error: v.error });
       if ((await almacen.bolsillos(req.usuario.id)).length >= MAX_BOLSILLOS)
         return res.status(400).json({ error: "maximo" });
+      // Si trae `cuenta` (un id o null = sin cuenta), el saldo sale de ahí:
+      // queda anotado como un traslado de la cuenta al bolsillo.
+      const desde = Object.hasOwn(req.body ?? {}, "cuenta");
+      const cuenta = desde ? idCuenta(req.body.cuenta) : null;
+      const conMovimiento = desde && v.bolsillo.saldo > 0;
+      if (conMovimiento) {
+        if (
+          cuenta === undefined ||
+          !(await cuentaValida(req.usuario.id, cuenta))
+        )
+          return res.status(400).json({ error: "cuenta" });
+        if (
+          (await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS
+        )
+          return res.status(400).json({ error: "maximoMovimientos" });
+      }
       const nuevo = await almacen.crearBolsillo({
         ...v.bolsillo,
         rentado: 0,
         ultimo_rendimiento: 0,
         usuario: req.usuario.id,
       });
-      res.status(201).json({ bolsillo: bolsilloPublico(nuevo) });
+      let movimiento = null;
+      if (conMovimiento) {
+        try {
+          movimiento = movimientoPublico(
+            await almacen.crearMovimiento({
+              usuario: req.usuario.id,
+              fecha: hoy,
+              tipo: "a_bolsillo",
+              concepto: texto(`Al bolsillo ${nuevo.nombre}`, 80),
+              monto: v.bolsillo.saldo,
+              cuenta,
+              cuenta_destino: null,
+              bolsillo: nuevo.id,
+            }),
+          );
+        } catch (e) {
+          // Sin el movimiento no queda el bolsillo a medias.
+          await almacen.borrarBolsillo(nuevo.id).catch(() => {});
+          throw e;
+        }
+      }
+      res.status(201).json({ bolsillo: bolsilloPublico(nuevo), movimiento });
     }),
   );
 
@@ -1717,14 +1759,14 @@ export function rutasPresupuesto(
     envolver(async (req, res) => {
       const b = await almacen.bolsilloDe(req.usuario.id, req.params.id);
       if (!b) return res.status(404).json({ error: "No existe." });
-      const v = validarTrasladoBolsillo(req.body);
+      const { hoy } = ahoraColombia(ahora());
+      const v = validarTrasladoBolsillo(req.body, hoy);
       if (v.error) return res.status(400).json({ error: v.error });
-      const { direccion, monto, cuenta } = v.traslado;
+      const { direccion, monto, cuenta, fecha, nota } = v.traslado;
       if (!(await cuentaValida(req.usuario.id, cuenta)))
         return res.status(400).json({ error: "cuenta" });
       if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
         return res.status(400).json({ error: "maximo" });
-      const { hoy } = ahoraColombia(ahora());
       // Primero se suman los intereses que falten, para mover lo que hay.
       const base = await alDia(almacen, b, hoy);
       const antes = Number(base.saldo);
@@ -1738,12 +1780,16 @@ export function rutasPresupuesto(
       try {
         m = await almacen.crearMovimiento({
           usuario: req.usuario.id,
-          fecha: hoy,
+          fecha,
           tipo: direccion,
-          concepto: texto(
-            sale ? `Desde el bolsillo ${b.nombre}` : `Al bolsillo ${b.nombre}`,
-            80,
-          ),
+          concepto:
+            nota ||
+            texto(
+              sale
+                ? `Desde el bolsillo ${b.nombre}`
+                : `Al bolsillo ${b.nombre}`,
+              80,
+            ),
           monto,
           cuenta,
           cuenta_destino: null,

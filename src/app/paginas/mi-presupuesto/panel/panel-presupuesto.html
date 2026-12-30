@@ -202,7 +202,7 @@
             <span class="tipo-icono" aria-hidden="true">−</span>
             <span class="tipo-texto">Retiro o gasto</span>
           </button>
-          @if (cuentas().length >= 2 || tipo() === "traslado") {
+          @if (puedeTrasladar() || tipo() === "traslado") {
             <button
               type="button"
               role="radio"
@@ -241,7 +241,7 @@
               idCampo="ppCuenta"
               [opciones]="opcionesCuentaTraslado()"
               [(valor)]="cuentaElegida"
-              marcador="Elige la cuenta"
+              marcador="Elige cuenta o bolsillo"
               [invalido]="intento() && !trasladoValido()"
             />
           </div>
@@ -251,11 +251,13 @@
               idCampo="ppCuentaDestino"
               [opciones]="opcionesCuentaTraslado()"
               [(valor)]="cuentaDestino"
-              marcador="Elige la cuenta"
+              marcador="Elige cuenta o bolsillo"
               [invalido]="intento() && !trasladoValido()"
             />
             @if (intento() && !trasladoValido()) {
-              <span class="error">Elige dos cuentas distintas.</span>
+              <span class="error"
+                >Elige dos distintas (al menos una tiene que ser cuenta).</span
+              >
             }
           </div>
           <div class="campo">
@@ -272,7 +274,7 @@
             />
             <span class="nota"
               >Un traslado no es ingreso ni gasto: solo pasa la plata de una
-              cuenta a otra.</span
+              cuenta a otra, o entre una cuenta y un bolsillo.</span
             >
           </div>
         } @else {
@@ -324,7 +326,7 @@
               <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
                 >+ Crea tus cuentas (Efectivo, ahorros, Nequi…)</a
               >
-            } @else if (cuentas().length === 1) {
+            } @else if (cuentas().length === 1 && !listaBolsillos().length) {
               <a class="nota crear-cuenta" routerLink="/mi-presupuesto/cuentas"
                 >Con dos cuentas puedes hacer traslados entre ellas.</a
               >

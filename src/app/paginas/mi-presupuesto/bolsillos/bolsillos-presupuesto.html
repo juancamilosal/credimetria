@@ -278,7 +278,9 @@
           @if (!calculadas().length) {
             <p class="muted ayuda">
               Agrega dónde tienes tu plata (cuenta de ahorros, CDT, Nequi…), con
-              el saldo y la tasa E.A. que te pagan. Puedes tener varios.
+              el saldo y la tasa E.A. que te pagan. Puedes tener varios. El
+              saldo sale de una de tus cuentas y queda anotado en tus
+              movimientos.
             </p>
           }
           <div class="nuevo-campos">
@@ -310,6 +312,19 @@
                 [ngModel]="nuevoSaldo()"
                 (ngModelChange)="nuevoSaldo.set($event)"
               />
+            </div>
+            <div class="campo">
+              <label for="bnCuenta">¿De qué cuenta sale?</label>
+              <app-selector
+                idCampo="bnCuenta"
+                [opciones]="opcionesCuenta()"
+                [(valor)]="nuevaCuenta"
+                marcador="Elige la cuenta"
+                [invalido]="intento() && faltaCuenta()"
+              />
+              @if (intento() && faltaCuenta()) {
+                <span class="error">Elige de dónde sale la plata.</span>
+              }
             </div>
             <div class="campo">
               <label for="bnTasa">Tasa E.A.</label>

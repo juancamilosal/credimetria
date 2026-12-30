@@ -293,7 +293,7 @@ describe('PanelPresupuesto', () => {
       .click();
     fixture.detectChanges();
     http.expectNone('/api/presupuesto/movimientos');
-    expect(html.textContent).toContain('Elige dos cuentas distintas.');
+    expect(html.textContent).toContain('Elige dos distintas');
     const elegir = (id: string, texto: string) => {
       html.querySelector<HTMLButtonElement>(`#${id}`)!.click();
       fixture.detectChanges();
@@ -525,7 +525,7 @@ describe('PanelPresupuesto', () => {
     const mov = [...html.querySelectorAll('.mov')].find((m) =>
       m.textContent!.includes('Desde el bolsillo CDT'),
     )!;
-    expect(mov.textContent).toContain('Bolsillo → Nómina · Bancolombia');
+    expect(mov.textContent).toContain('Bolsillo CDT → Nómina · Bancolombia');
     expect(mov.querySelector('.mov-monto')!.textContent).toContain(
       '+$5.000.000',
     );
@@ -563,6 +563,159 @@ describe('PanelPresupuesto', () => {
     expect(
       fila().querySelector<HTMLInputElement>('input[id^=bSaldo]')!.value,
     ).toBe('5.000.000');
+  });
+
+  it('traslado: de una cuenta a un bolsillo desde Anotar movimiento', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    // Con una cuenta y bolsillos ya se puede trasladar.
+    [...html.querySelectorAll<HTMLButtonElement>('.tipo')]
+      .find((b) => b.textContent!.includes('Traslado'))!
+      .click();
+    fixture.detectChanges();
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    campo.value = '30000';
+    campo.dispatchEvent(new Event('input'));
+    const elegir = (id: string, texto: string) => {
+      html.querySelector<HTMLButtonElement>(`#${id}`)!.click();
+      fixture.detectChanges();
+      [...html.querySelectorAll<HTMLElement>('[role=option]')]
+        .find((o) => o.textContent!.includes(texto))!
+        .click();
+      fixture.detectChanges();
+    };
+    elegir('ppCuenta', 'Nómina');
+    elegir('ppCuentaDestino', 'Bolsillo · CDT');
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/bolsillos/b2/traslado');
+    expect(pedido.request.body).toEqual({
+      direccion: 'a_bolsillo',
+      monto: 30_000,
+      cuenta: 'c1',
+      fecha: hoy,
+    });
+    pedido.flush({
+      bolsillo: {
+        id: 'b2',
+        nombre: 'CDT',
+        saldo: 5_030_000,
+        tasaEA: 11,
+        saldoFecha: hoy,
+        rentado: 0,
+        ultimoRendimiento: 0,
+      },
+      movimiento: {
+        id: 'm7',
+        fecha: hoy,
+        tipo: 'a_bolsillo',
+        concepto: 'Al bolsillo CDT',
+        monto: 30_000,
+        cuenta: 'c1',
+        bolsillo: 'b2',
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(html.querySelector('.total')!.textContent).toContain('6.030.000');
+    expect(html.querySelector('.cuentas-tarjetas')!.textContent).toContain(
+      '$70.000',
+    );
+    const mov = [...html.querySelectorAll('.mov')].find((m) =>
+      m.textContent!.includes('Al bolsillo CDT'),
+    )!;
+    expect(mov.textContent).toContain('Nómina · Bancolombia → Bolsillo CDT');
+    expect(mov.querySelector('.mov-monto')!.textContent).toContain('−$30.000');
+  });
+
+  it('bolsillo nuevo: el saldo sale de la cuenta elegida', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    html.querySelector<HTMLButtonElement>('.agregar')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const escribir = (id: string, v: string) => {
+      const i = html.querySelector<HTMLInputElement>(`#${id}`)!;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
+    escribir('bnNombre', 'Cajita');
+    escribir('bnSaldo', '50000');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // Con saldo hay que elegir de dónde sale.
+    html
+      .querySelector<HTMLButtonElement>('.nuevo-bolsillo button[type=submit]')!
+      .click();
+    fixture.detectChanges();
+    http.expectNone('/api/presupuesto/bolsillos');
+    expect(html.textContent).toContain('Elige de dónde sale la plata.');
+    html.querySelector<HTMLButtonElement>('#bnCuenta')!.click();
+    fixture.detectChanges();
+    [...html.querySelectorAll<HTMLElement>('[role=option]')]
+      .find((o) => o.textContent!.includes('Nómina'))!
+      .click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo-bolsillo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/bolsillos');
+    expect(pedido.request.body).toEqual({
+      nombre: 'Cajita',
+      saldo: 50_000,
+      tasaEA: 0,
+      cuenta: 'c1',
+    });
+    pedido.flush({
+      bolsillo: {
+        id: 'b3',
+        nombre: 'Cajita',
+        saldo: 50_000,
+        tasaEA: 0,
+        saldoFecha: hoy,
+        rentado: 0,
+        ultimoRendimiento: 0,
+      },
+      movimiento: {
+        id: 'm8',
+        fecha: hoy,
+        tipo: 'a_bolsillo',
+        concepto: 'Al bolsillo Cajita',
+        monto: 50_000,
+        cuenta: 'c1',
+        bolsillo: 'b3',
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(html.querySelectorAll('.bolsillo').length).toBe(3);
+    expect(html.querySelector('.cuentas-tarjetas')!.textContent).toContain(
+      '$50.000',
+    );
+    expect(html.textContent).toContain('Al bolsillo Cajita');
   });
 
   it('bolsillos: no deja sacar más de lo que tiene', async () => {

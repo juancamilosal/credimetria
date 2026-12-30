@@ -675,6 +675,19 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   pero no el Resumen ni el presupuesto (no son ingreso ni gasto). En la lista
   se ven con ⇄ en azul y "Bolsillo → Cuenta". No se editan (sale un aviso) y
   al borrarlos el bolsillo vuelve a como estaba (si todavía existe).
+- **Bolsillo nuevo con plata de una cuenta** (30 dic 2026): al agregar un
+  bolsillo con saldo se elige "¿De qué cuenta sale?" (una cuenta o "Sin
+  cuenta"; es obligatorio si el saldo no es 0). `POST /bolsillos` con
+  `cuenta` crea el bolsillo y anota el movimiento `a_bolsillo` ("Al bolsillo
+  X"); si no se puede anotar, el bolsillo no queda. Sin `cuenta` funciona
+  como antes.
+- **Bolsillos en "⇄ Traslado":** en Desde y Hacia aparecen las cuentas y los
+  bolsillos ("Bolsillo · CDT"); uno de los dos lados tiene que ser una
+  cuenta. Con una cuenta y un bolsillo ya sale el botón Traslado. Si hay un
+  bolsillo, el formulario usa `POST /bolsillos/:id/traslado`, que ahora
+  también recibe `fecha` (por defecto hoy) y `nota` (va de concepto). Al
+  editar un traslado entre cuentas solo se ven cuentas. En la lista se ve
+  "Nómina → Bolsillo CDT".
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como

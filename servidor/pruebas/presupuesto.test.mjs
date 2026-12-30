@@ -936,6 +936,87 @@ test("bolsillos: traslados con las cuentas, en las dos direcciones", async () =>
   }
 });
 
+test("bolsillos: el bolsillo nuevo saca su saldo de una cuenta", async () => {
+  const s = await servidor();
+  try {
+    await conCuenta(s);
+    const c = (
+      await s.pedir("POST", "/cuentas", {
+        nombre: "Nómina",
+        tipo: "ahorros",
+        saldoInicial: 0,
+      })
+    ).datos.cuenta;
+    const r = await s.pedir("POST", "/bolsillos", {
+      nombre: "CDT",
+      saldo: 2000000,
+      tasaEA: 10,
+      cuenta: c.id,
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.datos.bolsillo.saldo, 2000000);
+    assert.equal(r.datos.movimiento.tipo, "a_bolsillo");
+    assert.equal(r.datos.movimiento.monto, 2000000);
+    assert.equal(r.datos.movimiento.cuenta, c.id);
+    assert.equal(r.datos.movimiento.bolsillo, r.datos.bolsillo.id);
+    assert.equal(r.datos.movimiento.concepto, "Al bolsillo CDT");
+    // Sin saldo no hay movimiento; sin `cuenta` tampoco (como antes).
+    const vacio = await s.pedir("POST", "/bolsillos", {
+      nombre: "Vacío",
+      saldo: 0,
+      cuenta: c.id,
+    });
+    assert.equal(vacio.datos.movimiento, null);
+    const viejo = await s.pedir("POST", "/bolsillos", {
+      nombre: "Viejo",
+      saldo: 5,
+    });
+    assert.equal(viejo.datos.movimiento, null);
+    // Una cuenta ajena o inválida no crea el bolsillo.
+    const antes = (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length;
+    assert.equal(
+      (
+        await s.pedir("POST", "/bolsillos", {
+          nombre: "X",
+          saldo: 5,
+          cuenta: "ffff",
+        })
+      ).datos.error,
+      "cuenta",
+    );
+    assert.equal(
+      (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length,
+      antes,
+    );
+    // El traslado acepta fecha y nota.
+    const t = await s.pedir(
+      "POST",
+      `/bolsillos/${r.datos.bolsillo.id}/traslado`,
+      {
+        direccion: "a_bolsillo",
+        monto: 10,
+        cuenta: c.id,
+        fecha: "2026-01-05",
+        nota: "Ahorro de enero",
+      },
+    );
+    assert.equal(t.datos.movimiento.fecha, "2026-01-05");
+    assert.equal(t.datos.movimiento.concepto, "Ahorro de enero");
+    assert.equal(
+      (
+        await s.pedir("POST", `/bolsillos/${r.datos.bolsillo.id}/traslado`, {
+          direccion: "a_bolsillo",
+          monto: 10,
+          fecha: "2999-01-01",
+        })
+      ).datos.error,
+      "fecha",
+    );
+  } finally {
+    s.cerrar();
+  }
+});
+
 test("liquidación diaria: el interés de cada día se suma en la noche", () => {
   const b = { saldo: 1_000_000, tasa_ea: 9.25, saldo_fecha: "2026-12-18" };
   // El mismo día no se suma nada.
