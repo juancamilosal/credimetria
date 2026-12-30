@@ -228,6 +228,18 @@
                         >
                           Todo el saldo ({{ c.saldo | pesosExactos }})
                         </button>
+                      } @else if (moverDireccion() === "a_bolsillo") {
+                        @if (saldoDe(moverCuenta()); as s) {
+                          <button
+                            class="btn-texto todo"
+                            type="button"
+                            (click)="todoLaCuenta()"
+                          >
+                            Todo lo de la cuenta ({{ s | pesosExactos }})
+                          </button>
+                        } @else if (saldoDe(moverCuenta()) === 0) {
+                          <span class="error">Esta cuenta no tiene plata.</span>
+                        }
                       }
                     </div>
                   </div>
@@ -324,6 +336,16 @@
               />
               @if (intento() && faltaCuenta()) {
                 <span class="error">Elige de dónde sale la plata.</span>
+              } @else if (saldoDe(nuevaCuenta()); as s) {
+                <span class="nota">Disponible: {{ s | pesosExactos }}</span>
+              } @else if (saldoDe(nuevaCuenta()) === 0) {
+                <span class="error">Esta cuenta no tiene plata.</span>
+              }
+              @if (intento() && nuevoPasaCuenta() && saldoDe(nuevaCuenta())) {
+                <span class="error"
+                  >Lo máximo que puedes pasar es
+                  {{ saldoDe(nuevaCuenta()) ?? 0 | pesosExactos }}.</span
+                >
               }
             </div>
             <div class="campo">

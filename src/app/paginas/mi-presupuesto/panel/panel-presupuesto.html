@@ -14,6 +14,7 @@
     <!-- Bolsillos: dónde está la plata, con su saldo y su tasa -->
     <app-bolsillos-presupuesto
       [cuentas]="cuentas()"
+      [saldosCuentas]="saldoDeCuentas()"
       (traslado)="trasladoBolsillo($event)"
     />
 
@@ -244,6 +245,22 @@
               marcador="Elige cuenta o bolsillo"
               [invalido]="intento() && !trasladoValido()"
             />
+            @if (disponible(); as d) {
+              <span class="nota disponible"
+                >Disponible: {{ d | pesosExactos }}
+                <button class="btn-texto" type="button" (click)="pasarTodo()">
+                  Pasar todo
+                </button></span
+              >
+            } @else if (disponible() === 0) {
+              <span class="error">No tiene plata para trasladar.</span>
+            }
+            @if (intento() && pasaDisponible() && disponible()) {
+              <span class="error"
+                >Lo máximo que puedes pasar es
+                {{ disponible() ?? 0 | pesosExactos }}.</span
+              >
+            }
           </div>
           <div class="campo">
             <label for="ppCuentaDestino">Hacia</label>

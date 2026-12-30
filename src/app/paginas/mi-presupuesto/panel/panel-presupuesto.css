@@ -394,6 +394,17 @@ h3 {
   color: var(--cm-gris);
 }
 
+.disponible {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.disponible .btn-texto {
+  font-size: 13px;
+}
+
 .opcional {
   font-weight: 400;
   color: var(--cm-gris);

@@ -1029,6 +1029,28 @@ const bolsilloPublico = (b) => ({
   ultimoRendimiento: Number(b.ultimo_rendimiento ?? 0),
 });
 
+/**
+ * El saldo de una cuenta: el saldo con que empezó más lo que le entró menos
+ * lo que salió (ingresos, gastos, traslados y lo que va o viene de los
+ * bolsillos). `sin` es el id de un movimiento que no se cuenta.
+ */
+export function saldoCuenta(cuenta, movimientos, sin = null) {
+  if (!cuenta) return 0;
+  let saldo = Number(cuenta.saldo_inicial ?? 0);
+  for (const m of movimientos) {
+    if (m.id === sin) continue;
+    const monto = Number(m.monto);
+    if (m.tipo === "traslado") {
+      if (m.cuenta === cuenta.id) saldo -= monto;
+      if (m.cuenta_destino === cuenta.id) saldo += monto;
+    } else if (m.cuenta === cuenta.id) {
+      saldo +=
+        m.tipo === "ingreso" || m.tipo === "de_bolsillo" ? monto : -monto;
+    }
+  }
+  return centavos(saldo);
+}
+
 /** Liquida un bolsillo si le faltan días y devuelve cómo quedó. */
 async function alDia(almacen, b, hoy) {
   const cambios = liquidarBolsillo(b, hoy);
@@ -1414,6 +1436,21 @@ export function rutasPresupuesto(
   const cuentaValida = async (usuario, id) =>
     id === null || !!(await almacen.cuentaDe(usuario, id));
 
+  /**
+   * Si de la cuenta no alcanza a salir `monto`, devuelve su saldo (lo
+   * máximo que se puede pasar); si alcanza, null. Sin cuenta no se revisa.
+   * `sin` es un movimiento que no se cuenta (el que se está editando).
+   */
+  const faltaSaldo = async (usuario, id, monto, sin = null) => {
+    if (!id) return null;
+    const saldo = saldoCuenta(
+      await almacen.cuentaDe(usuario, id),
+      await almacen.movimientos(usuario),
+      sin,
+    );
+    return monto > saldo ? Math.max(0, saldo) : null;
+  };
+
   const cuentaDineroPublica = (c) => ({
     id: c.id,
     nombre: c.nombre,
@@ -1506,6 +1543,16 @@ export function rutasPresupuesto(
         return res.status(400).json({ error: "cuenta" });
       if ((await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS)
         return res.status(400).json({ error: "maximo" });
+      // Un traslado no saca de la cuenta más de lo que tiene.
+      if (v.movimiento.tipo === "traslado") {
+        const saldo = await faltaSaldo(
+          req.usuario.id,
+          v.movimiento.cuenta,
+          v.movimiento.monto,
+        );
+        if (saldo !== null)
+          return res.status(400).json({ error: "saldoCuenta", saldo });
+      }
       const m = await almacen.crearMovimiento({
         ...v.movimiento,
         usuario: req.usuario.id,
@@ -1531,6 +1578,16 @@ export function rutasPresupuesto(
         !(await cuentaValida(req.usuario.id, v.movimiento.cuenta_destino))
       )
         return res.status(400).json({ error: "cuenta" });
+      if (v.movimiento.tipo === "traslado") {
+        const saldo = await faltaSaldo(
+          req.usuario.id,
+          v.movimiento.cuenta,
+          v.movimiento.monto,
+          actual.id,
+        );
+        if (saldo !== null)
+          return res.status(400).json({ error: "saldoCuenta", saldo });
+      }
       res.json({
         movimiento: movimientoPublico(
           await almacen.cambiarMovimiento(req.params.id, v.movimiento),
@@ -1679,6 +1736,13 @@ export function rutasPresupuesto(
           (await almacen.contarMovimientos(req.usuario.id)) >= MAX_MOVIMIENTOS
         )
           return res.status(400).json({ error: "maximoMovimientos" });
+        const saldo = await faltaSaldo(
+          req.usuario.id,
+          cuenta,
+          v.bolsillo.saldo,
+        );
+        if (saldo !== null)
+          return res.status(400).json({ error: "saldoCuenta", saldo });
       }
       const nuevo = await almacen.crearBolsillo({
         ...v.bolsillo,
@@ -1773,6 +1837,11 @@ export function rutasPresupuesto(
       const sale = direccion === "de_bolsillo";
       if (sale && monto > antes)
         return res.status(400).json({ error: "saldo", saldo: antes });
+      if (!sale) {
+        const saldo = await faltaSaldo(req.usuario.id, cuenta, monto);
+        if (saldo !== null)
+          return res.status(400).json({ error: "saldoCuenta", saldo });
+      }
       const b2 = await almacen.cambiarBolsillo(b.id, {
         saldo: centavos(sale ? antes - monto : antes + monto),
       });

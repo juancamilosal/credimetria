@@ -105,6 +105,8 @@ export class BolsillosPresupuesto implements OnInit {
 
   /** Las cuentas de la persona, para pasarles plata o traerla de ellas. */
   readonly cuentas = input<Cuenta[]>([]);
+  /** El saldo de cada cuenta: lo máximo que se puede traer de ella. */
+  readonly saldosCuentas = input<Map<string, number>>(new Map());
   /** Avisa el movimiento que quedó anotado al mover plata. */
   readonly traslado = output<Movimiento>();
 
@@ -174,11 +176,18 @@ export class BolsillosPresupuesto implements OnInit {
     () => leerMonto(this.nuevoSaldo()) > 0 && !this.nuevaCuenta(),
   );
 
+  /** El saldo del bolsillo nuevo pasa de lo que tiene la cuenta. */
+  protected readonly nuevoPasaCuenta = computed(() => {
+    const s = this.saldoDe(this.nuevaCuenta());
+    return s !== null && leerMonto(this.nuevoSaldo()) > s;
+  });
+
   protected readonly nuevoValido = computed(
     () =>
       !!this.nuevoNombre().trim() &&
       leerTasa(this.nuevaTasa() || '0') !== null &&
-      !this.faltaCuenta(),
+      !this.faltaCuenta() &&
+      !this.nuevoPasaCuenta(),
   );
 
   async ngOnInit(): Promise<void> {
@@ -286,10 +295,13 @@ export class BolsillosPresupuesto implements OnInit {
       // En celular la lista queda desplegada para ver el bolsillo nuevo.
       this.verDetalle.set(true);
     } catch (e) {
+      const err = (e as { error?: { error?: string; saldo?: number } })?.error;
       this.error.set(
-        (e as { error?: { error?: string } })?.error?.error === 'maximo'
+        err?.error === 'maximo'
           ? 'Llegaste al máximo de 30 bolsillos.'
-          : 'No pudimos crear el bolsillo. Intenta de nuevo.',
+          : err?.error === 'saldoCuenta'
+            ? `La cuenta tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+            : 'No pudimos crear el bolsillo. Intenta de nuevo.',
       );
     } finally {
       this.creando.set(false);
@@ -329,6 +341,23 @@ export class BolsillosPresupuesto implements OnInit {
     setTimeout(() => document.getElementById(`bmMonto-${id}`)?.focus());
   }
 
+  /** Lo que tiene una cuenta (null = sin cuenta: no se revisa). */
+  protected saldoDe(id: string): number | null {
+    if (!id || id === SIN) return null;
+    return Math.max(0, this.saldosCuentas().get(id) ?? 0);
+  }
+
+  private nombreDe(id: string): string {
+    const c = this.cuentas().find((x) => x.id === id);
+    return c ? nombreCuenta(c) : 'La cuenta';
+  }
+
+  /** Pone en el valor todo lo que tiene la cuenta elegida. */
+  protected todoLaCuenta(): void {
+    const s = this.saldoDe(this.moverCuenta());
+    if (s) this.moverMonto.set(textoNumero(s));
+  }
+
   /** Pone todo el saldo del bolsillo en el valor. */
   protected todoElSaldo(f: Fila): void {
     this.moverMonto.set(f.saldo);
@@ -342,7 +371,16 @@ export class BolsillosPresupuesto implements OnInit {
     if (!(monto > 0) || this.moviendo()) return;
     if (direccion === 'de_bolsillo' && monto > leerMonto(f.saldo)) {
       this.moverError.set(
-        `El bolsillo tiene ${formatoPesosExactos(leerMonto(f.saldo))}.`,
+        `El bolsillo tiene ${formatoPesosExactos(leerMonto(f.saldo))}. Es lo máximo que puedes pasar.`,
+      );
+      return;
+    }
+    const enCuenta = this.saldoDe(this.moverCuenta());
+    if (direccion === 'a_bolsillo' && enCuenta !== null && monto > enCuenta) {
+      this.moverError.set(
+        enCuenta > 0
+          ? `${this.nombreDe(this.moverCuenta())} tiene ${formatoPesosExactos(enCuenta)}. Es lo máximo que puedes pasar.`
+          : `${this.nombreDe(this.moverCuenta())} no tiene plata para trasladar.`,
       );
       return;
     }
@@ -376,8 +414,10 @@ export class BolsillosPresupuesto implements OnInit {
       const err = (e as { error?: { error?: string; saldo?: number } })?.error;
       this.moverError.set(
         err?.error === 'saldo'
-          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}.`
-          : 'No pudimos mover la plata. Intenta de nuevo.',
+          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+          : err?.error === 'saldoCuenta'
+            ? `La cuenta tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+            : 'No pudimos mover la plata. Intenta de nuevo.',
       );
     } finally {
       this.moviendo.set(false);

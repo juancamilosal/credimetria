@@ -718,6 +718,105 @@ describe('PanelPresupuesto', () => {
     expect(html.textContent).toContain('Al bolsillo Cajita');
   });
 
+  it('traslado: no pasa más de lo que tiene la cuenta', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+      {
+        id: 'c2',
+        nombre: 'Nequi',
+        tipo: 'billetera',
+        banco: 'Nequi',
+        numero: '',
+        saldoInicial: 0,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    [...html.querySelectorAll<HTMLButtonElement>('.tipo')]
+      .find((b) => b.textContent!.includes('Traslado'))!
+      .click();
+    fixture.detectChanges();
+    const elegir = (id: string, texto: string) => {
+      html.querySelector<HTMLButtonElement>(`#${id}`)!.click();
+      fixture.detectChanges();
+      [...html.querySelectorAll<HTMLElement>('[role=option]')]
+        .find((o) => o.textContent!.includes(texto))!
+        .click();
+      fixture.detectChanges();
+    };
+    // Nequi está en $0: no tiene plata para trasladar.
+    elegir('ppCuenta', 'Nequi');
+    expect(html.textContent).toContain('No tiene plata para trasladar.');
+    elegir('ppCuenta', 'Nómina');
+    elegir('ppCuentaDestino', 'Nequi');
+    expect(html.querySelector('.disponible')!.textContent).toContain(
+      'Disponible: $100.000',
+    );
+    const campo = html.querySelector<HTMLInputElement>('#ppMonto')!;
+    campo.value = '150000';
+    campo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    fixture.detectChanges();
+    http.expectNone('/api/presupuesto/movimientos');
+    expect(html.textContent).toContain(
+      'Lo máximo que puedes pasar es $100.000.',
+    );
+    // "Pasar todo" pone el saldo y ya se puede.
+    html.querySelector<HTMLButtonElement>('.disponible button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(campo.value).toBe('100.000');
+    html
+      .querySelector<HTMLButtonElement>('.nuevo button[type=submit]')!
+      .click();
+    const pedido = http.expectOne('/api/presupuesto/movimientos');
+    expect(pedido.request.body.monto).toBe(100_000);
+  });
+
+  it('bolsillos: no trae de una cuenta más de lo que tiene', async () => {
+    const cuentas = [
+      {
+        id: 'c1',
+        nombre: 'Nómina',
+        tipo: 'ahorros',
+        banco: 'Bancolombia',
+        numero: '',
+        saldoInicial: 100_000,
+      },
+    ];
+    const { fixture, http, html } = await crear(cuentas);
+    const fila = html.querySelectorAll('.bolsillo')[0];
+    fila.querySelector<HTMLButtonElement>('.b-mover-abrir')!.click();
+    fixture.detectChanges();
+    fila.querySelectorAll<HTMLButtonElement>('.direccion')[1].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fila.textContent).toContain('Todo lo de la cuenta ($100.000)');
+    const monto = fila.querySelector<HTMLInputElement>('input[id^=bmMonto]')!;
+    monto.value = '100001';
+    monto.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fila
+      .querySelector<HTMLButtonElement>('.b-mover button[type=submit]')!
+      .click();
+    fixture.detectChanges();
+    http.expectNone('/api/presupuesto/bolsillos/b1/traslado');
+    expect(fila.textContent).toContain(
+      'Nómina · Bancolombia tiene $100.000. Es lo máximo que puedes pasar.',
+    );
+  });
+
   it('bolsillos: no deja sacar más de lo que tiene', async () => {
     const { fixture, http, html } = await crear();
     const fila = html.querySelectorAll('.bolsillo')[0];
@@ -734,7 +833,7 @@ describe('PanelPresupuesto', () => {
       .click();
     fixture.detectChanges();
     http.expectNone('/api/presupuesto/bolsillos/b1/traslado');
-    expect(fila.textContent).toContain('El bolsillo tiene $1.000.000');
+    expect(fila.textContent).toContain('El bolsillo tiene $1.000.000.');
   });
 
   it('bolsillos: muestra lo que se sumó anoche y lo que se suma esta noche', async () => {

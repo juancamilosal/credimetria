@@ -944,7 +944,7 @@ test("bolsillos: el bolsillo nuevo saca su saldo de una cuenta", async () => {
       await s.pedir("POST", "/cuentas", {
         nombre: "Nómina",
         tipo: "ahorros",
-        saldoInicial: 0,
+        saldoInicial: 3000000,
       })
     ).datos.cuenta;
     const r = await s.pedir("POST", "/bolsillos", {
@@ -988,6 +988,73 @@ test("bolsillos: el bolsillo nuevo saca su saldo de una cuenta", async () => {
       (await s.pedir("GET", "/bolsillos")).datos.bolsillos.length,
       antes,
     );
+    // No sale de la cuenta más de lo que tiene (le queda 1.000.000).
+    const mucho = await s.pedir("POST", "/bolsillos", {
+      nombre: "Otro",
+      saldo: 1000000.01,
+      cuenta: c.id,
+    });
+    assert.equal(mucho.datos.error, "saldoCuenta");
+    assert.equal(mucho.datos.saldo, 1000000);
+    const muchoTraslado = await s.pedir(
+      "POST",
+      `/bolsillos/${r.datos.bolsillo.id}/traslado`,
+      { direccion: "a_bolsillo", monto: 1000001, cuenta: c.id },
+    );
+    assert.equal(muchoTraslado.datos.error, "saldoCuenta");
+    const otra = (
+      await s.pedir("POST", "/cuentas", {
+        nombre: "Nequi",
+        tipo: "billetera",
+        saldoInicial: 0,
+      })
+    ).datos.cuenta;
+    const entreCuentas = (monto, de = c.id, a = otra.id) =>
+      s.pedir("POST", "/movimientos", {
+        fecha: "2026-01-02",
+        tipo: "traslado",
+        concepto: "",
+        monto,
+        cuenta: de,
+        cuentaDestino: a,
+      });
+    // Nequi no tiene plata: no puede pasar nada.
+    const vacia = await entreCuentas(1, otra.id, c.id);
+    assert.equal(vacia.datos.error, "saldoCuenta");
+    assert.equal(vacia.datos.saldo, 0);
+    assert.equal((await entreCuentas(1000000.5)).datos.error, "saldoCuenta");
+    // Todo el saldo sí se puede.
+    const todo = await entreCuentas(1000000);
+    assert.equal(todo.status, 201);
+    // Al editar, el mismo traslado no cuenta: se puede dejar en lo que había.
+    const editado = await s.pedir(
+      "PATCH",
+      `/movimientos/${todo.datos.movimiento.id}`,
+      {
+        fecha: "2026-01-02",
+        tipo: "traslado",
+        concepto: "",
+        monto: 900000,
+        cuenta: c.id,
+        cuentaDestino: otra.id,
+      },
+    );
+    assert.equal(editado.status, 200);
+    const editadoMucho = await s.pedir(
+      "PATCH",
+      `/movimientos/${todo.datos.movimiento.id}`,
+      {
+        fecha: "2026-01-02",
+        tipo: "traslado",
+        concepto: "",
+        monto: 1000001,
+        cuenta: c.id,
+        cuentaDestino: otra.id,
+      },
+    );
+    assert.equal(editadoMucho.datos.error, "saldoCuenta");
+    assert.equal(editadoMucho.datos.saldo, 1000000);
+    // Le quedan 100.000 a Nómina.
     // El traslado acepta fecha y nota.
     const t = await s.pedir(
       "POST",

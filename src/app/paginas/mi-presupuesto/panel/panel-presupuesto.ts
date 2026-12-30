@@ -149,6 +149,50 @@ export class PanelPresupuesto implements OnInit {
       saldo: saldos.get(c.id)?.saldo ?? 0,
     }));
   });
+  /** El saldo de cada cuenta (para los bolsillos: lo que pueden traer). */
+  protected readonly saldoDeCuentas = computed(
+    () =>
+      new Map(
+        [...saldosPorCuenta(this.cuentas(), this.movimientos())].map(
+          ([id, s]) => [id, s.saldo],
+        ),
+      ),
+  );
+
+  /**
+   * Lo máximo que se puede trasladar desde lo elegido en "Desde": el saldo
+   * de la cuenta (sin contar el traslado que se edita) o el del bolsillo.
+   * null si no hay nada elegido.
+   */
+  protected readonly disponible = computed<number | null>(() => {
+    if (this.tipo() !== 'traslado') return null;
+    const de = this.cuentaElegida();
+    if (de === SIN) return null;
+    if (de.startsWith(BOLSILLO)) {
+      const id = de.slice(BOLSILLO.length);
+      return this.listaBolsillos().find((b) => b.id === id)?.saldo ?? 0;
+    }
+    const editado = this.editando();
+    const movs = editado
+      ? this.movimientos().filter((m) => m.id !== editado.id)
+      : this.movimientos();
+    return Math.max(
+      0,
+      saldosPorCuenta(this.cuentas(), movs).get(de)?.saldo ?? 0,
+    );
+  });
+  /** El valor pasa de lo disponible. */
+  protected readonly pasaDisponible = computed(() => {
+    const d = this.disponible();
+    return d !== null && leerMonto(this.monto()) > d;
+  });
+
+  /** Pone en el valor todo lo disponible. */
+  protected pasarTodo(): void {
+    const d = this.disponible();
+    if (d) this.monto.set(MONTO_CAMPO.format(d));
+  }
+
   protected readonly totalCuentas = computed(() =>
     this.tarjetasCuenta().reduce((t, c) => t + c.saldo, 0),
   );
@@ -352,6 +396,8 @@ export class PanelPresupuesto implements OnInit {
     }
     const traslado = this.tipo() === 'traslado';
     if (traslado && !this.trasladoValido()) return;
+    // No se traslada más de lo que hay en la cuenta o el bolsillo.
+    if (traslado && this.pasaDisponible()) return;
     if (this.guardando()) return;
     if (traslado && !this.editando()) {
       const de = this.cuentaElegida();
@@ -389,11 +435,14 @@ export class PanelPresupuesto implements OnInit {
       this.mes.set(Number(guardado.fecha.slice(5, 7)));
       this.vaciarFormulario();
       if (this.hojaAbierta()) this.cerrarHoja();
-    } catch {
+    } catch (e) {
+      const err = (e as { error?: { error?: string; saldo?: number } })?.error;
       this.errorGuardar.set(
-        editado
-          ? 'No pudimos guardar los cambios. Intenta de nuevo.'
-          : 'No pudimos guardar el movimiento. Intenta de nuevo.',
+        err?.error === 'saldoCuenta'
+          ? `La cuenta tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+          : editado
+            ? 'No pudimos guardar los cambios. Intenta de nuevo.'
+            : 'No pudimos guardar el movimiento. Intenta de nuevo.',
       );
     } finally {
       this.guardando.set(false);
@@ -404,14 +453,7 @@ export class PanelPresupuesto implements OnInit {
   private async trasladarConBolsillo(de: string, a: string): Promise<void> {
     const sale = de.startsWith(BOLSILLO);
     const idBolsillo = (sale ? de : a).slice(BOLSILLO.length);
-    const bolsillo = this.listaBolsillos().find((b) => b.id === idBolsillo);
     const monto = leerMonto(this.monto());
-    if (sale && bolsillo && monto > bolsillo.saldo) {
-      this.errorGuardar.set(
-        `El bolsillo ${bolsillo.nombre} tiene ${formatoPesosExactos(bolsillo.saldo)}.`,
-      );
-      return;
-    }
     this.guardando.set(true);
     try {
       const nota = this.conceptoOtro().trim().slice(0, 80);
@@ -432,8 +474,10 @@ export class PanelPresupuesto implements OnInit {
       const err = (e as { error?: { error?: string; saldo?: number } })?.error;
       this.errorGuardar.set(
         err?.error === 'saldo'
-          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}.`
-          : 'No pudimos hacer el traslado. Intenta de nuevo.',
+          ? `El bolsillo tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+          : err?.error === 'saldoCuenta'
+            ? `La cuenta tiene ${formatoPesosExactos(err.saldo ?? 0)}. Es lo máximo que puedes pasar.`
+            : 'No pudimos hacer el traslado. Intenta de nuevo.',
       );
     } finally {
       this.guardando.set(false);

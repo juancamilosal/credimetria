@@ -688,6 +688,15 @@ Directus: todo pasa por `/api/presupuesto/*` en `servidor/presupuesto.mjs`
   también recibe `fecha` (por defecto hoy) y `nota` (va de concepto). Al
   editar un traslado entre cuentas solo se ven cuentas. En la lista se ve
   "Nómina → Bolsillo CDT".
+- **No se traslada más de lo que hay** (30 dic 2026): lo máximo que sale de
+  una cuenta en un traslado (a otra cuenta o a un bolsillo, también al crear
+  un bolsillo con saldo) es su saldo; si está en $0 o en negativo no se
+  puede pasar nada. El servidor lo revisa (`saldoCuenta()` en
+  `servidor/presupuesto.mjs`, error `saldoCuenta` con el `saldo`; al editar
+  un traslado no se cuenta él mismo) y la pantalla muestra "Disponible" con
+  "Pasar todo" (o "Todo lo de la cuenta" en "⇄ Mover plata"). De un bolsillo
+  sale como mucho su saldo, como antes. Los gastos siguen pudiendo dejar
+  una cuenta en negativo.
 - **Orden y edición de movimientos:** los días van del más reciente al más
   viejo y, dentro de cada día, el último movimiento anotado va primero. La
   hora se toma de `date_created` de Directus (la API la devuelve como
